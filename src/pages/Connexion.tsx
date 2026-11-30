@@ -15,6 +15,8 @@ import { useTranslation } from 'react-i18next';
 import PublicFooter from '../components/common/PublicFooter';
 import { pageFade, sectionRise, headerDrop } from '../utils/motion';
 import { ANNONCEUR_SIGNUP } from '../utils/annonceur';
+import { guestRequests } from './help/guest';
+import { ACCOUNT_BANNED_PATH, bannedState, isAccountBannedError } from '../components/security/accountBanned';
 
 function Connexion() {
   const { t } = useTranslation();
@@ -27,6 +29,8 @@ function Connexion() {
   const [recoveryInfo, setRecoveryInfo] = useState<any>(null);
   const [showNegativeBalanceNotification, setShowNegativeBalanceNotification] = useState(false);
   const navigate = useNavigate();
+  // A request sent here without an account: its chat can be reopened from this device.
+  const [resumable] = useState(() => guestRequests()[0] ?? null);
   const { login } = useAuth();
 
   const validate = () => {
@@ -129,7 +133,12 @@ function Connexion() {
           navigate('/');
         }
       } catch (error: unknown) {
-        
+        // Suspended account (403 ACCOUNT_BANNED): its own screen, not an error under the password.
+        if (isAccountBannedError(error)) {
+          navigate(ACCOUNT_BANNED_PATH, { replace: true, state: bannedState(error.message) });
+          return;
+        }
+
         // Fall back to general recovery check for 401/404 errors
         if (error instanceof Error && (error.message.includes('401') || error.message.includes('404'))) {
           await checkRecoverableTransactions(identifier);
@@ -175,7 +184,7 @@ function Connexion() {
           <div>
             <label className="block text-gray-700 font-medium mb-2">{t('common.password')}</label>
             <div className="relative">
-              <input
+              <input data-openreplay-hidden=""
                 type={showPassword ? 'text' : 'password'}
                 placeholder={t('common.password')}
                 className={`w-full border ${errors.password ? 'border-danger' : 'border-border'} rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-primary text-gray-700 placeholder-gray-400 pr-12`}
@@ -224,6 +233,28 @@ function Connexion() {
           >
             {t('pages.connexion.advertiserLink')}
           </button>
+        </div>
+        {/* For people who cannot sign in: a request to the support without an account. */}
+        <div className="text-center text-sm text-gray-500 mt-3">
+          {t('pages.connexion.problemPrompt')}{' '}
+          <button
+            type="button"
+            className="text-primary font-semibold hover:underline bg-transparent"
+            onClick={() => navigate('/signaler-un-probleme')}
+          >
+            {t('pages.connexion.problemLink')}
+          </button>
+          {resumable && (
+            <div className="mt-2">
+              <button
+                type="button"
+                className="text-primary font-semibold hover:underline bg-transparent"
+                onClick={() => navigate(`/signaler-un-probleme/suivi/${encodeURIComponent(resumable.id)}`)}
+              >
+                {t('pages.connexion.resumeRequest', { number: resumable.number || '' }).trim()}
+              </button>
+            </div>
+          )}
         </div>
       </motion.div>
 

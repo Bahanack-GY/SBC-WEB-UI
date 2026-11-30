@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { MotionConfig } from 'motion/react'
 import Home from './pages/Home'
 import NavigationBar from './components/common/NavigationBar'
@@ -101,13 +101,77 @@ import OrganizerFinances from './pages/OrganizerFinances'
 import OpenDispute from './pages/OpenDispute'
 import MyDisputes from './pages/MyDisputes'
 import ImpactChallenge from './pages/ImpactChallenge'
+import ImpactCandidate from './pages/ImpactCandidate'
+import ImpactBoard from './pages/ImpactBoard'
+import ImpactCandidateProfile from './pages/ImpactCandidateProfile'
+import ImpactFinal from './pages/ImpactFinal'
+import ImpactJury from './pages/ImpactJury'
+import ImpactTombola from './pages/ImpactTombola'
+import ImpactTombolaProof from './pages/ImpactTombolaProof'
+import ImpactShowcase from './pages/ImpactShowcase'
+import ImpactShowcasePage from './pages/ImpactShowcasePage'
+import HelpHome from './pages/help/HelpHome'
+import HelpAssistant from './pages/help/HelpAssistant'
+import HelpArticle from './pages/help/HelpArticle'
+import HelpActivation from './pages/help/HelpActivation'
+import HelpWithdrawals from './pages/help/HelpWithdrawals'
+import HelpWithdrawal from './pages/help/HelpWithdrawal'
+import HelpContact from './pages/help/HelpContact'
+import HelpTickets from './pages/help/HelpTickets'
+import HelpNewTicket from './pages/help/HelpNewTicket'
+import HelpTicket from './pages/help/HelpTicket'
+import GuestTicketPage from './pages/help/GuestTicketPage'
+import GuestIdentityPage from './pages/help/GuestIdentityPage'
+import HelpIdentity from './pages/help/HelpIdentity'
+import { prepareRobotAnswer, shouldPrepareOn } from './utils/robotCheck'
+import { onRouteChange } from './utils/appUpdate'
+import { useSessionReplay } from './services/sessionReplay'
+import { setAssistRoute } from './services/remoteAssist'
+import RemoteAssistBanner from './components/security/RemoteAssistBanner'
+import AccountSuspended from './pages/AccountSuspended'
+import { ACCOUNT_BANNED_EVENT, ACCOUNT_BANNED_PATH, bannedState, type AccountBannedDetail } from './components/security/accountBanned'
 
 function AppContent() {
   const location = useLocation();
   const { setAffiliationCode } = useAffiliation();
   const { isAuthenticated, loading: authLoading, logout, user: authUser } = useAuth();
+  // Support session replay (OpenReplay): records every visit from the start, with the member's id
+  // once signed in (waits for the restored session so it is one recording); off unless configured.
+  // The profile comes back with `_id` (the typed `id` is often missing).
+  useSessionReplay(isAuthenticated ? (authUser?.id ?? authUser?._id) : null, !authLoading);
+  // Live assistance: no remote control on sensitive screens (services/remoteAssist.ts).
+  useEffect(() => { setAssistRoute(location.pathname); }, [location.pathname]);
   const { isSubscribed, isLoading: subscriptionLoading } = useSubscriptionStatus();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+
+  // A suspended account (403 ACCOUNT_BANNED, components/security/accountBanned.ts): AuthContext
+  // forgets the session, and the app shows /compte-suspendu, which calls no member route.
+  const pathRef = useRef(location.pathname);
+  pathRef.current = location.pathname;
+  useEffect(() => {
+    const onBanned = (e: Event) => {
+      if (pathRef.current === ACCOUNT_BANNED_PATH) return;
+      navigate(ACCOUNT_BANNED_PATH, { replace: true, state: bannedState((e as CustomEvent<AccountBannedDetail>).detail?.message) });
+    };
+    window.addEventListener(ACCOUNT_BANNED_EVENT, onBanned);
+    return () => window.removeEventListener(ACCOUNT_BANNED_EVENT, onBanned);
+  }, [navigate]);
+  // Nothing of the member's stays cached once that page shows (the pages that held it are gone).
+  useEffect(() => {
+    if (location.pathname === ACCOUNT_BANNED_PATH) queryClient.clear();
+  }, [location.pathname, queryClient]);
+
+  // Anti-robot check (utils/robotCheck.ts): solve one answer ahead on the pages that lead to a
+  // sensitive action, so signing in, a withdrawal or a change does not wait for it.
+  useEffect(() => {
+    if (shouldPrepareOn(location.pathname)) prepareRobotAnswer();
+  }, [location.pathname]);
+
+  // A newer deploy is loaded on a page change, never mid-form (utils/appUpdate.ts).
+  useEffect(() => {
+    onRouteChange(location.state != null);
+  }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Drop all React Query cache when the authenticated user changes (login,
   // logout, account switch). Without this, the previous user's "active"
@@ -211,13 +275,23 @@ function AppContent() {
   // asking the optional profile questions, and the button would cover its header.
   // Pack Winner sales pages (/p/<code>) are public marketing pages, like /a-propos.
   const isSalesPage = location.pathname.startsWith('/p/');
+  // « SBC Impact » (Impact Challenge phase 5) is public: the finalists' pages are shared outside SBC.
+  // A visitor without an account gets no member header; a member keeps it.
+  const isShowcase = location.pathname === '/impact' || location.pathname.startsWith('/impact/');
   // The advertiser pages are open without a pack. For someone without one, the
   // member header leads only to pages they cannot open, so it is hidden there,
   // and the advertiser dashboard carries its own « Se déconnecter ».
   const isAdsPage = location.pathname.startsWith('/ads-network');
   const nonMemberOnAds = isAdsPage && isAuthenticated && !subscriptionLoading && !isSubscribed;
+  // « Aide » is open without a pack (a member whose account is not activated
+  // needs it most). Same rule as the advertiser pages: no member header for
+  // someone without a pack, and its own back buttons instead of « Se déconnecter ».
+  const isHelpPage = location.pathname === '/aide' || location.pathname.startsWith('/aide/');
+  const nonMemberOnHelp = isHelpPage && isAuthenticated && !subscriptionLoading && !isSubscribed;
+  // A juror from outside SBC (no pack) scores the final from /impact-challenge/jury: no member header there.
+  const nonMemberOnJury = location.pathname === '/impact-challenge/jury' && isAuthenticated && !subscriptionLoading && !isSubscribed;
 
-  const showLogout = isAuthenticated && !subscriptionLoading && !isSubscribed && location.pathname !== '/signup' && !isSalesPage && !isAdsPage;
+  const showLogout = isAuthenticated && !subscriptionLoading && !isSubscribed && location.pathname !== '/signup' && !isSalesPage && !isAdsPage && !isHelpPage && !isShowcase;
 
   // Check if we're in a chat conversation (has conversation query param)
   const isInChatConversation = location.pathname === '/chat' && new URLSearchParams(location.search).has('conversation');
@@ -229,11 +303,13 @@ function AppContent() {
     '/splash-screen', '/connexion', '/signup', '/signup/formulaire', '/forgot-password', '/reset-password',
     '/reset-password-otp', '/verify-otp', '/verify-email-otp', '/otp', '/complete-profile',
     '/a-propos', '/conditions', '/confidentialite', '/mentions-legales', '/sso/authorize',
-    '/withdrawal-otp-verification',
+    '/withdrawal-otp-verification', '/signaler-un-probleme', ACCOUNT_BANNED_PATH,
   ];
-  const hideHeader = HEADERLESS.includes(location.pathname) || isSalesPage || isInChatConversation || nonMemberOnAds;
+  // A support request is a chat (WhatsApp-like): it owns the whole screen too.
+  const isInSupportChat = (/^\/aide\/demandes\/[^/]+$/.test(location.pathname) && location.pathname !== '/aide/demandes/nouvelle') || location.pathname.startsWith('/signaler-un-probleme/suivi/');
+  const hideHeader = HEADERLESS.includes(location.pathname) || location.pathname.startsWith('/signaler-un-probleme/') || isSalesPage || isInChatConversation || isInSupportChat || nonMemberOnAds || nonMemberOnHelp || nonMemberOnJury || (isShowcase && (!isAuthenticated || (!subscriptionLoading && !isSubscribed)));
 
-  const hideNav = location.pathname === '/filleuls' || location.pathname === '/abonnement' || location.pathname === '/single-product' || location.pathname === '/profile' || location.pathname === '/contacts' || location.pathname === '/otp' || location.pathname === '/transaction-confirmation' || location.pathname === '/splash-screen' || location.pathname === '/connexion' || location.pathname === '/signup' || location.pathname === '/signup/formulaire' || location.pathname === '/forgot-password' || location.pathname === '/change-password' || location.pathname === '/modifier-le-profil' || location.pathname === '/ajouter-produit' || location.pathname === '/mes-produits' || location.pathname.startsWith('/modifier-produit/') || location.pathname === '/verify-otp' || location.pathname === '/reset-password' || location.pathname === '/reset-password-otp' || location.pathname === '/verify-email-otp' || location.pathname === '/modifier-email' || location.pathname === '/change-email' || location.pathname === '/change-phone' || location.pathname === '/numeros-supplementaires' || location.pathname === '/changer-mot-de-passe' || location.pathname === '/withdrawal-otp-verification' || location.pathname.startsWith('/relance') || location.pathname.startsWith('/notifications') || location.pathname === '/activation-balance' || location.pathname === '/complete-profile' || location.pathname === '/a-propos' || location.pathname === '/conditions' || location.pathname === '/confidentialite' || location.pathname === '/mentions-legales' || location.pathname === '/mes-donnees' || location.pathname === '/sso/authorize' || location.pathname.startsWith('/ads-network') || location.pathname === '/impact-challenge' || location.pathname.startsWith('/events/organizer/') && location.pathname.endsWith('/scanner') || isSalesPage || isInChatConversation || /^\/events\/organizer\/[^/]+\/animation\/(defis|recompenses)\//.test(location.pathname) || (location.pathname.startsWith('/events/') && location.pathname.endsWith('/live'));
+  const hideNav = location.pathname === '/filleuls' || location.pathname === '/abonnement' || location.pathname === '/single-product' || location.pathname === '/profile' || location.pathname === '/contacts' || location.pathname === '/otp' || location.pathname === '/transaction-confirmation' || location.pathname === '/splash-screen' || location.pathname === '/connexion' || location.pathname === '/signup' || location.pathname === '/signup/formulaire' || location.pathname === '/forgot-password' || location.pathname === '/change-password' || location.pathname === '/modifier-le-profil' || location.pathname === '/ajouter-produit' || location.pathname === '/mes-produits' || location.pathname.startsWith('/modifier-produit/') || location.pathname === '/verify-otp' || location.pathname === '/reset-password' || location.pathname === '/reset-password-otp' || location.pathname === '/verify-email-otp' || location.pathname === '/modifier-email' || location.pathname === '/change-email' || location.pathname === '/change-phone' || location.pathname === '/numeros-supplementaires' || location.pathname === '/changer-mot-de-passe' || location.pathname === '/withdrawal-otp-verification' || location.pathname.startsWith('/relance') || location.pathname.startsWith('/notifications') || location.pathname === '/activation-balance' || location.pathname === '/complete-profile' || location.pathname === '/a-propos' || location.pathname === '/conditions' || location.pathname === '/confidentialite' || location.pathname === '/mentions-legales' || location.pathname === '/mes-donnees' || location.pathname === ACCOUNT_BANNED_PATH || location.pathname.startsWith('/signaler-un-probleme') || location.pathname === '/sso/authorize' || location.pathname.startsWith('/ads-network') || location.pathname.startsWith('/impact-challenge') || isShowcase || isHelpPage || location.pathname.startsWith('/events/organizer/') && location.pathname.endsWith('/scanner') || isSalesPage || isInChatConversation || /^\/events\/organizer\/[^/]+\/animation\/(defis|recompenses)\//.test(location.pathname) || (location.pathname.startsWith('/events/') && location.pathname.endsWith('/live'));
   // The nav is a fixed pill ~68px tall at bottom-3, so the space it covers must
   // be reserved by whatever scrolls underneath. Done here rather than per page:
   // the nav is rendered globally, so every page showing it needs the padding,
@@ -241,6 +317,7 @@ function AppContent() {
   // Wallet "Voir toutes les transactions" button sat underneath the pill.
   return (
     <div className={`bg-white relative ${hideNav ? '' : 'pb-24'}`}>
+      <RemoteAssistBanner />
       {showLogout && (
         <button
           onClick={async () => { await logout(); window.location.replace('/connexion'); }}
@@ -267,10 +344,20 @@ function AppContent() {
         <Route path="/a-propos" element={<PublicLanding />} />
         {/* A Pack Winner member's sales page: a prospect signs up under them. */}
         <Route path="/p/:code" element={<SalesPage />} />
+        {/* « SBC Impact »: the Impact Challenge finalists' pages, public (no member data; shared outside SBC).
+            The showcase notifications open /impact. */}
+        <Route path="/impact" element={<ImpactShowcase />} />
+        <Route path="/impact/:id" element={<ImpactShowcasePage />} />
         <Route path="/conditions" element={<PublicTerms />} />
         <Route path="/confidentialite" element={<PublicPrivacy />} />
         <Route path="/mentions-legales" element={<PublicLegal />} />
+        {/* « Signaler un problème » without an account (people who cannot sign in); prefilled when signed in. */}
+        <Route path="/signaler-un-probleme" element={<HelpNewTicket />} />
+        <Route path="/signaler-un-probleme/suivi/:id" element={<GuestTicketPage />} />
+        <Route path="/signaler-un-probleme/identite/:id" element={<GuestIdentityPage />} />
         <Route path="/sso/authorize" element={<SsoAuthorize />} />
+        {/* A suspended account (403 ACCOUNT_BANNED): public, calls no member route, so it cannot loop. */}
+        <Route path={ACCOUNT_BANNED_PATH} element={<AccountSuspended />} />
         {/* SBC Event animation — read-only screens that must open without an
             account: the live board on a venue's screen/projector, published
             results, and the public proof of a random draw. */}
@@ -298,6 +385,23 @@ function AppContent() {
               user just paid; their subscription may not have propagated yet
               (webhook delay) so we don't paywall them here. */}
           <Route path="/transaction-confirmation" element={<TransactionConfirmation />} />
+          {/* SBC Support « Aide »: FAQ, assistant, activation check, withdrawal
+              status, requests to an agent. Under RequireAuth only — a member
+              whose account is not activated must be able to ask for help. */}
+          <Route path="/aide" element={<HelpHome />} />
+          <Route path="/aide/assistant" element={<HelpAssistant />} />
+          <Route path="/aide/articles/:slug" element={<HelpArticle />} />
+          <Route path="/aide/activation" element={<HelpActivation />} />
+          <Route path="/aide/retraits" element={<HelpWithdrawals />} />
+          <Route path="/aide/retraits/:id" element={<HelpWithdrawal />} />
+          <Route path="/aide/contact" element={<HelpContact />} />
+          <Route path="/aide/identite" element={<HelpIdentity />} />
+          <Route path="/aide/demandes" element={<HelpTickets />} />
+          <Route path="/aide/demandes/nouvelle" element={<HelpNewTicket />} />
+          <Route path="/aide/demandes/:id" element={<HelpTicket />} />
+          {/* SBC Impact Challenge jury (Phase 3): a login, not a pack — jurors can be outside
+              personalities with an SBC account. The jurors' notifications open it. */}
+          <Route path="/impact-challenge/jury" element={<ImpactJury />} />
           {/* The advertiser pages need a login, not a pack (Rufus, 2026-11-13:
               requiring the pack was costing campaigns). The hub and the
               diffuseur pages stay paywalled below: diffuseurs earn money, and
@@ -343,6 +447,19 @@ function AppContent() {
           {/* SBC Impact Challenge: vote for the entrepreneur of the month. The
               voting window and the ticket cap are enforced by tombola-service. */}
           <Route path="/impact-challenge" element={<ImpactChallenge />} />
+          {/* SBC Impact Challenge v2: qualification and candidate space (event-service
+              /api/tickets/impact). The notifications open this page. */}
+          <Route path="/impact-challenge/candidat" element={<ImpactCandidate />} />
+          {/* Phase 2: the competition's board and a candidate's page (votes). The buyers'
+              notifications open the board; the candidates' open /impact-challenge/candidat. */}
+          <Route path="/impact-challenge/candidats" element={<ImpactBoard />} />
+          <Route path="/impact-challenge/candidats/:id" element={<ImpactCandidateProfile />} />
+          {/* Phase 3: the live final screen (also on the big screen). The finalists' result notices open it. */}
+          <Route path="/impact-challenge/finale" element={<ImpactFinal />} />
+          {/* Phase 4: SBC Tombola (live draw, my tickets, history) and the draw's proof. The winners'
+              notification opens it. Not the old monthly tombola of tombola-service. */}
+          <Route path="/impact-challenge/tombola" element={<ImpactTombola />} />
+          <Route path="/impact-challenge/tombola/preuve/:drawId" element={<ImpactTombolaProof />} />
           {/* SBC Ads Network. The hub and the diffuseur pages are paywalled
               (diffuseurs are paid); the advertiser pages are not (RequireAuth). */}
           {/* Every Ads Network screen sits behind the launch gate — a

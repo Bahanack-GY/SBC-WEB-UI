@@ -633,6 +633,14 @@ function Signup() {
         // Clear all signup cache including URL parameters
         clearSignupCache();
 
+        // Email verified after payment (2026-11-23): a member sign-up is signed in at once, no code.
+        if (result.signedIn) {
+          const sso = sessionStorage.getItem('sso_return_to');
+          if (sso) { sessionStorage.removeItem('sso_return_to'); window.location.replace(sso); return; }
+          navigate('/', { replace: true });
+          return;
+        }
+
         navigate('/otp', {
           state: {
             userId: result.userId,
@@ -701,7 +709,7 @@ function Signup() {
               <div>
                 <label className="block text-gray-700 mb-1">🔒 Mot de passe</label>
                 <div className="relative">
-                  <input
+                  <input data-openreplay-hidden=""
                     name="password"
                     type={showPassword ? 'text' : 'password'}
                     value={data.password}
@@ -722,7 +730,7 @@ function Signup() {
               <div>
                 <label className="block text-gray-700 mb-1">🔐 Confirmer le mot de passe</label>
                 <div className="relative">
-                  <input
+                  <input data-openreplay-hidden=""
                     name="confirmPassword"
                     type={showConfirmPassword ? 'text' : 'password'}
                     value={data.confirmPassword}

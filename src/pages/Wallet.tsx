@@ -1,3 +1,5 @@
+import { isRiskHold, RISK_HOLD_PATH } from '../components/security/riskHold';
+import { goToAccountBanned, isAccountBanned } from '../components/security/accountBanned';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { ArrowReloadHorizontalIcon, ArrowRight01Icon, ArrowUp01Icon, Cancel01Icon, CreditCardIcon, Exchange01Icon, GiftIcon, Loading03Icon, Money01Icon, MoneyReceive01Icon, MoneySend01Icon, Share08Icon, Tick02Icon, Wallet01Icon } from '@hugeicons/core-free-icons';
 import BackButton from "../components/common/BackButton";
@@ -257,7 +259,7 @@ function Wallet() {
   const [withdrawalFee, setWithdrawalFee] = useState(0);
   const [totalDeduction, setTotalDeduction] = useState(0);
   const [showModal, setShowModal] = useState(false);
-  const [modalContent, setModalContent] = useState<{ type: 'success' | 'error' | 'confirm', message: string, onConfirm?: () => void } | null>(null);
+  const [modalContent, setModalContent] = useState<{ type: 'success' | 'error' | 'confirm', message: string, onConfirm?: () => void, confirmLabel?: string } | null>(null);
   const [showCurrencyConverter, setShowCurrencyConverter] = useState(false);
   const [showFundActivationModal, setShowFundActivationModal] = useState(false);
   const [isSubmittingWithdrawal, setIsSubmittingWithdrawal] = useState(false); // Prevent double-clicks
@@ -422,7 +424,58 @@ function Wallet() {
           withdrawalAmount, 
           selectedBalanceType === 'FCFA' ? 'mobile_money' : 'crypto'
         );
+        // Suspended by the security check (403 ACCOUNT_BANNED): its own screen, not a modal.
+        if (isAccountBanned(response)) {
+          setShowWithdrawForm(false);
+          setIsSubmittingWithdrawal(false);
+          goToAccountBanned(navigate, response.body?.message);
+          return;
+        }
+        // Held by the security check: offer the identity check (ID + selfie) instead of a dead end.
+        if (isRiskHold(response)) {
+          setModalContent({
+            type: 'confirm',
+            message: String(response.body?.message || 'Votre retrait est bloqué le temps d’une vérification de sécurité.'),
+            confirmLabel: 'Vérifier mon identité',
+            onConfirm: () => navigate(RISK_HOLD_PATH),
+          });
+          setShowModal(true);
+          setIsSubmittingWithdrawal(false);
+          return;
+        }
+        // No authenticator app yet: withdrawals need it (Security plan Phase 3). Offer the setup.
+        if (response.body?.code === 'AUTHENTICATOR_REQUIRED') {
+          setModalContent({
+            type: 'confirm',
+            message: String(response.body?.message || 'Pour retirer, configurez d’abord l’application d’authentification.'),
+            confirmLabel: 'Configurer',
+            onConfirm: () => navigate('/modifier-le-profil'),
+          });
+          setShowModal(true);
+          setIsSubmittingWithdrawal(false);
+          return;
+        }
         const data = handleApiResponse(response); // This assumes handleApiResponse throws on !success
+
+        // Confirmed with the authenticator app's code: nothing is sent by e-mail, so no
+        // « code envoyé » message; straight to the page that asks for the app's code.
+        if (data?.status === 'pending_otp_verification' && data.transactionId && data.confirmWith === 'authenticator') {
+          navigate('/otp', {
+            state: {
+              withdrawalId: data.transactionId,
+              withdrawalAmount: Number(withdrawAmount),
+              withdrawalCurrency: selectedBalanceType === 'USD' ? 'USD' : currency,
+              flow: 'withdrawal',
+              confirmWith: 'authenticator',
+            }
+          });
+          setWithdrawAmount('');
+          setWithdrawalFee(0);
+          setTotalDeduction(0);
+          setShowWithdrawForm(false);
+          setIsSubmittingWithdrawal(false);
+          return;
+        }
 
 
         if (data && response.isOverallSuccess) {
@@ -1601,7 +1654,7 @@ function Wallet() {
                           setShowModal(false);
                         }}
                       >
-                        Confirmer
+                        {modalContent.confirmLabel ?? 'Confirmer'}
                       </button>
                       <button
                         type="button"

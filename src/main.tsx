@@ -7,14 +7,27 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './i18n/config' // Initialize i18n
 import { purgeStaleCaches, registerAppServiceWorker } from './utils/cacheBuster'
 import { sweepExpiredStorage } from './utils/privacy'
+import { installClientErrorReporting } from './services/clientErrors'
+import { installDeviceSignals } from './utils/deviceSignals'
+import { startUpdateWatch } from './utils/appUpdate'
 
 // Nothing the site keeps on the device may be older than 60 days (APDP).
 sweepExpiredStorage();
+// Failed API calls → support analytics (signed-in members only).
+installClientErrorReporting();
+
+// Security plan Phase 1: our API calls say which browser (random ID) and client they come from.
+installDeviceSignals();
+// Security plan Phase 9: the browser's signing key for an older session is bound by AuthContext
+// at start-up, after an older token has moved to a cookie session (utils/session.ts).
 
 // Best-effort: unregister leftover service workers from past deploys and clear
 // cache storage, so users always run the freshly-shipped bundles. Then register
 // our own no-cache worker, which is what makes the app installable.
 purgeStaleCaches().then(registerAppServiceWorker);
+
+// An app left open picks up a new deploy at a safe moment (utils/appUpdate.ts).
+if (import.meta.env.PROD) startUpdateWatch();
 
 // No refetch on window focus: every return to the tab refetched every query,
 // and the resulting spinner flashes read as "the page refreshes by itself"

@@ -1,5 +1,10 @@
 import { ApiService } from './ApiService';
 import { ApiResponse } from './ApiResponse';
+import { currentReplay } from './sessionReplay';
+import type { ImpactPayMethod, ImpactProfileInput, ImpactProjectContent, ImpactShowcaseKind } from '../types/impact';
+
+/** Name, phone and email typed at the top of a support request. */
+export type SupportContact = { name: string; phone: string; email: string };
 // import { getPaymentUrl, getBaseUrl } from '../utils/apiHelpers';
 
 /**
@@ -25,12 +30,14 @@ export class SBCApiService extends ApiService {
   /**
    * Login user - supports both email and phone number
    */
-  async loginUser(identifier: string, password: string): Promise<ApiResponse> {
+  async loginUser(identifier: string, password: string, devicePublicKey?: string | null): Promise<ApiResponse> {
     // Determine if identifier is email or phone number
     const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
     const isPhone = /^\+?[\d\s-()]+$/.test(identifier) && identifier.replace(/\D/g, '').length >= 8;
     
-    const body: { email?: string; phoneNumber?: string; password: string } = { password };
+    // An unpaid, unverified account signs in with the password only: the browser's key goes along.
+    const body: { email?: string; phoneNumber?: string; password: string; devicePublicKey?: string } = { password };
+    if (devicePublicKey) body.devicePublicKey = devicePublicKey;
     
     if (isEmail) {
       body.email = identifier;
@@ -59,6 +66,8 @@ export class SBCApiService extends ApiService {
     referralCode?: string;
     /** Both must be true: the sign-up refuses to go on without them (APDP). */
     consents?: { privacy: boolean; dataTransfer: boolean };
+    /** The browser's signing key: sign-up now opens the session at once (no code). */
+    devicePublicKey?: string | null;
   }): Promise<ApiResponse> {
     return await this.post('/users/register', {
       body: userData,
@@ -66,12 +75,27 @@ export class SBCApiService extends ApiService {
     });
   }
 
+  /** Email verified after payment: the code to the account's e-mail (sent again when asked). */
+  async requestEmailVerification(): Promise<ApiResponse> {
+    return await this.post('/users/me/verify-email/request', { body: {} });
+  }
+
+  async confirmEmailVerification(code: string): Promise<ApiResponse> {
+    return await this.post('/users/me/verify-email/confirm', { body: { code } });
+  }
+
+  /** A mistyped address, corrected before it was ever verified (password required). */
+  async correctUnverifiedEmail(email: string, password: string): Promise<ApiResponse> {
+    return await this.post('/users/me/verify-email/correct', { body: { email, password } });
+  }
+
   /**
    * Verify OTP for registration/login
    */
-  async verifyOtp(userId: string, otp: string): Promise<ApiResponse> {
+  async verifyOtp(userId: string, otp: string, devicePublicKey?: string | null): Promise<ApiResponse> {
     return await this.post('/users/verify-otp', {
-      body: { userId, otpCode: otp },
+      // Security plan Phase 9: this browser's signing key, bound to the token the server issues.
+      body: devicePublicKey ? { userId, otpCode: otp, devicePublicKey } : { userId, otpCode: otp },
       requiresAuth: false
     });
   }
@@ -119,7 +143,7 @@ export class SBCApiService extends ApiService {
   // ==================== PERSONAL DATA (APDP) ====================
 
   /** Records that the member accepts the privacy policy and the transfer of data outside Benin. */
-  async recordConsents(consents: { privacy: true; dataTransfer: true }): Promise<ApiResponse> {
+  async recordConsents(consents: { privacy: true; dataTransfer?: true }): Promise<ApiResponse> {
     return await this.post('/users/me/consents', { body: consents });
   }
 
@@ -258,9 +282,10 @@ export class SBCApiService extends ApiService {
   /**
    * Reset password
    */
-  async resetPassword(email: string, passwordResetToken: string, newPassword: string): Promise<ApiResponse> {
+  async resetPassword(email: string, passwordResetToken: string, newPassword: string, authCode?: string): Promise<ApiResponse> {
+    // A member with an authenticator app also sends its code (403 AUTHENTICATOR_CODE_REQUIRED otherwise).
     return await this.post('/users/reset-password', {
-      body: { email, passwordResetToken, newPassword },
+      body: authCode ? { email, passwordResetToken, newPassword, authCode } : { email, passwordResetToken, newPassword },
       requiresAuth: false
     });
   }
@@ -272,9 +297,10 @@ export class SBCApiService extends ApiService {
    * checks the password; a resend from the code screen sends none, which is
    * accepted while the previous code for that address is still valid.
    */
-  async requestEmailChangeOtp(newEmail: string, password?: string): Promise<ApiResponse> {
+  async requestEmailChangeOtp(newEmail: string, password?: string, authCode?: string): Promise<ApiResponse> {
+    // A member with an authenticator app also sends its code (403 AUTHENTICATOR_CODE_REQUIRED otherwise).
     return await this.post('/users/request-change-email', {
-      body: password ? { newEmail, password } : { newEmail }
+      body: { newEmail, ...(password ? { password } : {}), ...(authCode ? { authCode } : {}) }
     });
   }
 
@@ -310,9 +336,10 @@ export class SBCApiService extends ApiService {
   /**
    * Request phone number change OTP
    */
-  async requestPhoneChangeOtp(newPhoneNumber: string): Promise<ApiResponse> {
+  async requestPhoneChangeOtp(newPhoneNumber: string, authCode?: string): Promise<ApiResponse> {
+    // A member with an authenticator app also sends its code; a resend for the same number needs none.
     return await this.post('/users/request-change-phone', {
-      body: { newPhoneNumber }
+      body: authCode ? { newPhoneNumber, authCode } : { newPhoneNumber }
     });
   }
 
@@ -811,7 +838,20 @@ export class SBCApiService extends ApiService {
   }
 
   /**
-   * Update momo details
+   * Sets or changes the Mobile Money number that receives withdrawals: the
+   * account password + a code from the authenticator app (or a backup code).
+   * 403 `code: AUTHENTICATOR_REQUIRED` when none is set up yet. Replacing a
+   * number blocks withdrawals 48 h (`data.withdrawalsLockedUntil`).
+   */
+  async changeMomo(momoNumber: string, momoOperator: string, password: string, code: string): Promise<ApiResponse> {
+    return await this.post('/users/me/momo/change', {
+      body: { momoNumber, momoOperator, password, code }
+    });
+  }
+
+  /**
+   * @deprecated The profile save no longer changes the MoMo details (409
+   * MOMO_CHANGE_NEEDS_CODE): use changeMomo.
    */
   async updateMomoDetails(momoNumber: string, momoOperator: string): Promise<ApiResponse> {
     return await this.put('/users/me', {
@@ -1069,6 +1109,159 @@ export class SBCApiService extends ApiService {
     return await this.post(`/challenges/${challengeId}/support`, { body });
   }
 
+  // ==================== SBC IMPACT CHALLENGE v2 (candidates) ====================
+  // event-service, behind the gateway at /api/tickets/impact (server
+  // docs/impact-challenge/PHASE1.md). Answers { success, data } or
+  // { success: false, message, code?, details? }; messages are French.
+
+  /** The live edition and its rules, or data: null. Public, cached 15 s by the server. */
+  async impactCurrent(): Promise<ApiResponse> {
+    return await this.get('/tickets/impact/public/current', { requiresAuth: false });
+  }
+
+  /** The member's space: { edition, candidacy, canApply, blocker }. */
+  async impactMe(): Promise<ApiResponse> {
+    return await this.get('/tickets/impact/me', { skipDeduplication: true });
+  }
+
+  /** Become a candidate: the whole profile + consent: true. Answers the Candidate. */
+  async impactApply(profile: ImpactProfileInput & { consent: true }): Promise<ApiResponse> {
+    return await this.post('/tickets/impact/me/candidacy', { body: profile });
+  }
+
+  /** Edit the profile (any fields). 409 PROFILE_LOCKED once the competition starts. */
+  async impactUpdateCandidacy(profile: Partial<ImpactProfileInput>): Promise<ApiResponse> {
+    return await this.patch('/tickets/impact/me/candidacy', { body: profile });
+  }
+
+  /** Recount the invitations now (once per 20 s, else 429). Answers the Candidate. */
+  async impactRefreshCandidacy(): Promise<ApiResponse> {
+    return await this.post('/tickets/impact/me/candidacy/refresh');
+  }
+
+  /** Leave the Challenge (before the competition). Answers the Candidate. */
+  async impactWithdraw(): Promise<ApiResponse> {
+    return await this.post('/tickets/impact/me/candidacy/withdraw');
+  }
+
+  // ----- Phase 2 (server docs/impact-challenge/PHASE2.md): board, contents, votes -----
+
+  /** The competition's public board (published candidates, sorted for the stage), or data: null before it. */
+  async impactBoard(): Promise<ApiResponse> {
+    return await this.get('/tickets/impact/public/board', { requiresAuth: false, skipDeduplication: true });
+  }
+
+  /** One published candidate, with their accepted video and project. */
+  async impactPublicCandidate(candidateId: string): Promise<ApiResponse> {
+    return await this.get(`/tickets/impact/public/candidates/${encodeURIComponent(candidateId)}`, { requiresAuth: false, skipDeduplication: true });
+  }
+
+  /** The candidate's « Ma vision de SBC » video. Answers the Submission. */
+  async impactSubmitVideo(body: { videoFileId: string; caption?: string }): Promise<ApiResponse> {
+    return await this.post('/tickets/impact/me/submissions/video', { body });
+  }
+
+  /** The candidate's project presentation (8 headings, 20–2000 characters each). Answers the Submission. */
+  async impactSubmitProject(body: ImpactProjectContent): Promise<ApiResponse> {
+    return await this.post('/tickets/impact/me/submissions/project', { body });
+  }
+
+  /** The week-2 free vote (one per account and edition). Answers { candidateId, at }. */
+  async impactFreeVote(candidateId: string): Promise<ApiResponse> {
+    return await this.post('/tickets/impact/free-votes', { body: { candidateId } });
+  }
+
+  /**
+   * Buys a pack of week-3 votes. `idempotencyKey` must be NEW for each click (the same key
+   * returns the same purchase). Answers { transaction, sessionId }: Mobile Money → open
+   * generatePaymentUrl(sessionId); balance → the transaction is already settled (or PENDING).
+   */
+  async impactBuyVotes(body: { candidateId: string; packIndex: number; method: ImpactPayMethod; idempotencyKey: string }): Promise<ApiResponse> {
+    return await this.post('/tickets/impact/vote-purchases', { body });
+  }
+
+  /** The member's free vote and vote purchases in the live edition. */
+  async impactMyVotes(): Promise<ApiResponse> {
+    return await this.get('/tickets/impact/me/votes', { skipDeduplication: true });
+  }
+
+  // ----- Phase 3 (server docs/impact-challenge/PHASE3.md): live final, jury -----
+
+  /** The live final screen (finalists, on stage, final vote, result once published), or data: null. */
+  async impactFinal(): Promise<ApiResponse> {
+    return await this.get('/tickets/impact/public/final', { requiresAuth: false, skipDeduplication: true });
+  }
+
+  /** The final public vote (1 per account and edition). Answers { candidateId, at }. */
+  async impactFinalVote(candidateId: string): Promise<ApiResponse> {
+    return await this.post('/tickets/impact/final-votes', { body: { candidateId } });
+  }
+
+  /** The juror's editions and finalists, with their own marks ([] when the member is no juror). */
+  async impactJuryMe(): Promise<ApiResponse> {
+    return await this.get('/tickets/impact/jury/me', { skipDeduplication: true });
+  }
+
+  /** Saves the juror's marks for one finalist; `authCode` when the server asks for it (AUTH_CODE_REQUIRED). */
+  async impactJuryScore(
+    editionId: string, candidateId: string,
+    body: { scores: Record<string, number>; comment?: string; authCode?: string },
+  ): Promise<ApiResponse> {
+    return await this.put(`/tickets/impact/jury/editions/${encodeURIComponent(editionId)}/candidates/${encodeURIComponent(candidateId)}/score`, { body });
+  }
+
+  // ----- Phase 4 (server docs/impact-challenge/PHASE4.md): SBC Tombola (not the monthly tombola above) -----
+
+  /** The current edition's tombola: prizes, rules, tickets, and the draw (revealed winners only), or data: null. */
+  async impactTombola(): Promise<ApiResponse> {
+    return await this.get('/tickets/impact/public/tombola', { requiresAuth: false, skipDeduplication: true });
+  }
+
+  /** Every draw done, newest first. */
+  async impactTombolaHistory(): Promise<ApiResponse> {
+    return await this.get('/tickets/impact/public/tombola/history', { requiresAuth: false });
+  }
+
+  /** What anyone needs to check a draw: seed, commitment, ticket segments, exclusions, method, winners. */
+  async impactTombolaProof(drawId: string): Promise<ApiResponse> {
+    return await this.get(`/tickets/impact/public/tombola/draws/${encodeURIComponent(drawId)}/proof`, { requiresAuth: false });
+  }
+
+  /** The member's tickets in the current edition (count, numbers, chance, revealed wins), or data: null. */
+  async impactMyTombola(): Promise<ApiResponse> {
+    return await this.get('/tickets/impact/me/tombola', { skipDeduplication: true });
+  }
+
+  // ----- Phase 5 (server docs/impact-challenge/PHASE5.md): « SBC Impact » showcase -----
+
+  /** The pages on show and the archive: { active, archived }. Public, no member ids. */
+  async impactShowcase(): Promise<ApiResponse> {
+    return await this.get('/tickets/impact/public/showcase', { requiresAuth: false });
+  }
+
+  /** One page with its published news. */
+  async impactShowcasePage(id: string): Promise<ApiResponse> {
+    return await this.get(`/tickets/impact/public/showcase/${encodeURIComponent(id)}`, { requiresAuth: false });
+  }
+
+  /** The finalist's own pages, with every news they proposed and its review. */
+  async impactMyShowcase(): Promise<ApiResponse> {
+    return await this.get('/tickets/impact/me/showcase', { skipDeduplication: true });
+  }
+
+  /** A finalist proposes news of their project (validated by SBC before publication). */
+  async impactProposeShowcaseUpdate(
+    showcaseId: string,
+    body: { kind?: ImpactShowcaseKind; title: string; body: string; imageFileId?: string; link?: string },
+  ): Promise<ApiResponse> {
+    return await this.post(`/tickets/impact/me/showcase/${encodeURIComponent(showcaseId)}/updates`, { body });
+  }
+
+  /** One of the member's vote purchases (to follow a PENDING balance payment). */
+  async impactMyPurchase(purchaseId: string): Promise<ApiResponse> {
+    return await this.get(`/tickets/impact/me/vote-purchases/${encodeURIComponent(purchaseId)}`, { skipDeduplication: true });
+  }
+
   // ==================== ADVERTISING ====================
 
   /**
@@ -1113,20 +1306,118 @@ export class SBCApiService extends ApiService {
     return await this.put(`/advertising/ads/${advertisementId}`, { body: updates });
   }
 
-  // ==================== SUPPORT ====================
+  // ==================== SUPPORT (« Aide », support-service /api/support/me/*) ====================
+  // Member side of SBC Support. Every route is scoped to the signed-in member
+  // by the server; none needs a subscription (a member whose account is not
+  // activated must reach them). Shapes: src/pages/help/support.ts.
 
-  /**
-   * Get FAQs
-   */
-  async getFaqs(): Promise<ApiResponse> {
-    return await this.get('/support/faq', { requiresAuth: false });
+  /** Published help-centre categories. */
+  async supportKbCategories(): Promise<ApiResponse> {
+    return await this.get('/support/me/kb/categories');
+  }
+
+  /** Full-text search over published articles. */
+  async supportKbSearch(q: string): Promise<ApiResponse> {
+    return await this.get('/support/me/kb/search', { queryParameters: { q } });
+  }
+
+  /** One published article. */
+  async supportKbArticle(slug: string): Promise<ApiResponse> {
+    return await this.get(`/support/me/kb/articles/${encodeURIComponent(slug)}`);
+  }
+
+  /** The guided-paths tree (FAQ flows). */
+  async supportGuides(): Promise<ApiResponse> {
+    return await this.get('/support/me/guides');
   }
 
   /**
-   * Submit support ticket
+   * Asks the assistant. `level: 'ai'` is sent when the member said the first
+   * (FAQ) answer did not help, so the server may answer with the AI.
    */
-  async submitSupportTicket(ticketData: Record<string, any>): Promise<ApiResponse> {
-    return await this.post('/support/tickets', { body: ticketData });
+  async supportAsk(question: string, conversationId?: string, level?: 'ai'): Promise<ApiResponse> {
+    return await this.post('/support/me/assistant/ask', {
+      body: { question, ...(conversationId ? { conversationId } : {}), ...(level ? { level } : {}) },
+    });
+  }
+
+  /** Hands the conversation to a human: creates a ticket with it attached. */
+  async supportEscalate(conversationId: string, category: string): Promise<ApiResponse> {
+    return await this.post(`/support/me/assistant/${encodeURIComponent(conversationId)}/escalate`, { body: { category, replay: currentReplay() } });
+  }
+
+  /** Listen-only LiveKit token for live request updates ({ enabled: false } when the server has no LiveKit). */
+  async supportRealtimeToken(): Promise<ApiResponse> {
+    return await this.get('/support/me/realtime/token', { skipDeduplication: true });
+  }
+
+  /** Live assistance: did a support agent open assistance for me from the desk? ({ allowed, agentName }) */
+  async supportAssistGrant(agentEmail: string): Promise<ApiResponse> {
+    return await this.get(`/support/me/assist/grant?agent=${encodeURIComponent(agentEmail)}`, { skipDeduplication: true });
+  }
+
+  async supportTickets(): Promise<ApiResponse> {
+    return await this.get('/support/me/tickets', { skipDeduplication: true });
+  }
+
+  /** Sends the current session replay with the request, so the agent can see what happened (services/sessionReplay). */
+  async supportCreateTicket(ticket: { category: string; subject: string; message: string; attachmentIds: string[]; contact?: SupportContact }): Promise<ApiResponse> {
+    return await this.post('/support/me/tickets', { body: { ...ticket, replay: currentReplay() } });
+  }
+
+  /** « Signaler un problème » without an account (support-service /public/tickets): answers `{ number }` only. */
+  async supportPublicTicket(report: { category: string; subject: string; message: string; contact: SupportContact; website?: string }): Promise<ApiResponse> {
+    return await this.post('/support/public/tickets', { body: report, requiresAuth: false });
+  }
+
+  async supportTicket(id: string): Promise<ApiResponse> {
+    return await this.get(`/support/me/tickets/${encodeURIComponent(id)}`, { skipDeduplication: true });
+  }
+
+  async supportReply(id: string, reply: { message: string; attachmentIds: string[] }): Promise<ApiResponse> {
+    return await this.post(`/support/me/tickets/${encodeURIComponent(id)}/messages`, { body: reply });
+  }
+
+  async supportCloseTicket(id: string): Promise<ApiResponse> {
+    return await this.post(`/support/me/tickets/${encodeURIComponent(id)}/close`);
+  }
+
+  /** One image or PDF (≤ 10 MB, checked again by the server) → `{ id }`. */
+  async supportUploadAttachment(file: File): Promise<ApiResponse> {
+    return await this.uploadFiles({ endpoint: '/support/me/attachments', files: [file], fieldName: 'file' });
+  }
+
+  /** The member's recent payments and subscription state. */
+  async supportActivationStatus(): Promise<ApiResponse> {
+    return await this.get('/support/me/activation/status', { skipDeduplication: true });
+  }
+
+  /** Asks the payment provider again about one payment (by session id or by reference). */
+  async supportActivationCheck(target: { sessionId?: string; reference?: string; moneyDebited?: boolean }): Promise<ApiResponse> {
+    return await this.post('/support/me/activation/check', { body: target });
+  }
+
+  /**
+   * KYC level 3: recto (+ verso) of the ID and a selfie, sent to support (stored encrypted on the
+   * secondary server, deleted 30 days after the agent's decision). `ticketId`: the member's open request.
+   */
+  async supportIdentitySubmit(input: { purpose: string; ticketId?: string; images: Record<string, Blob> }): Promise<ApiResponse> {
+    return await this.uploadFiles({
+      endpoint: '/support/me/identity-verifications', files: [], fieldName: 'file', namedFiles: input.images,
+      fields: { purpose: input.purpose, ...(input.ticketId ? { ticketId: input.ticketId } : {}) },
+    });
+  }
+
+  async supportIdentityLatest(): Promise<ApiResponse> {
+    return await this.get('/support/me/identity-verifications/latest', { skipDeduplication: true });
+  }
+
+  async supportWithdrawals(): Promise<ApiResponse> {
+    return await this.get('/support/me/withdrawals');
+  }
+
+  async supportWithdrawal(id: string): Promise<ApiResponse> {
+    return await this.get(`/support/me/withdrawals/${encodeURIComponent(id)}`);
   }
 
   // ==================== FILE MANAGEMENT ====================
@@ -1273,7 +1564,39 @@ export class SBCApiService extends ApiService {
   }
 
   /**
-   * Update user's crypto wallet information
+   * Sets or changes the wallet that receives crypto withdrawals: password +
+   * authenticator code (or a backup code), like changeMomo.
+   */
+  async changeCryptoWallet(cryptoWalletCurrency: string, cryptoWalletAddress: string, password: string, code: string): Promise<ApiResponse> {
+    return await this.post('/users/crypto/wallet/change', {
+      body: { cryptoWalletCurrency, cryptoWalletAddress, password, code }
+    });
+  }
+
+  /** Authenticator app status: { enabled, enrolledAt, backupCodesRemaining, lockedUntil }. */
+  async getAuthenticatorStatus(): Promise<ApiResponse> {
+    return await this.get('/users/me/authenticator');
+  }
+
+  /** Setup step 1: the account password → a code to the account's e-mail (no password: resend). */
+  async requestAuthenticatorSetup(password?: string): Promise<ApiResponse> {
+    return await this.post('/users/me/authenticator/setup/request', { body: password ? { password } : {} });
+  }
+
+  /** Setup step 2: the code received → { qrDataUrl, secret, otpauthUrl }. */
+  async startAuthenticatorSetup(code: string): Promise<ApiResponse> {
+    return await this.post('/users/me/authenticator/setup/start', { body: { code } });
+  }
+
+  /** Setup step 3: the first code shown by the app → { backupCodes } (shown once). */
+  async confirmAuthenticatorSetup(code: string): Promise<ApiResponse> {
+    return await this.post('/users/me/authenticator/setup/confirm', { body: { code } });
+  }
+
+  /**
+   * @deprecated The server now only accepts the wallet already saved here
+   * (409 CRYPTO_CHANGE_NEEDS_CODE otherwise): use requestCryptoWalletChange /
+   * confirmCryptoWalletChange (CryptoWalletChangeSheet).
    */
   async updateCryptoWallet(walletData: {
     cryptoWalletAddress: string;

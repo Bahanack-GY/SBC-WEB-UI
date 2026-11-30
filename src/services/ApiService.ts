@@ -1,5 +1,7 @@
 import { ApiResponse } from './ApiResponse';
 import { getHeaders, getBaseUrl } from '../utils/apiHelpers';
+import { onServerSaysUpdate } from '../utils/appUpdate';
+import { isAccountBanned, reportAccountBanned } from '../components/security/accountBanned';
 
 /**
  * Main API Service class for handling all HTTP requests
@@ -30,6 +32,9 @@ export class ApiService {
 
     const responseText = await response.text();
 
+    // A route this (old) screen still calls was retired by the server: load the new app.
+    if (response.status === 410 && responseText.includes('APP_UPDATE_REQUIRED')) onServerSaysUpdate();
+
     // 304 Not Modified frequently omits Content-Type per RFC 7232, even though
     // the browser cache serves the original JSON body. Treat any 304 with a
     // non-empty body that parses as JSON as a JSON response, so callers get
@@ -45,7 +50,10 @@ export class ApiService {
     }
 
     if (treatAsJson) {
-      return ApiResponse.fromHttpResponse(response, responseText, response.url);
+      const parsed = ApiResponse.fromHttpResponse(response, responseText, response.url);
+      // The account was suspended: the app forgets the session and shows /compte-suspendu.
+      if (isAccountBanned(parsed)) reportAccountBanned(parsed.body?.message);
+      return parsed;
     } else {
       // For non-JSON responses (like files)
       const success =
@@ -284,11 +292,14 @@ export class ApiService {
     fields?: Record<string, string> | null;
     requiresAuth?: boolean;
     httpMethod?: 'POST' | 'PUT';
+    /** Files under their own field names (e.g. id_front, selfie), after `files`. */
+    namedFiles?: Record<string, Blob> | null;
   }): Promise<ApiResponse> {
     const {
       endpoint,
       files,
       fieldName,
+      namedFiles = null,
       fields = null,
       requiresAuth = true,
       httpMethod = 'POST'
@@ -309,6 +320,9 @@ export class ApiService {
       files.forEach(file => {
         formData.append(fieldName, file);
       });
+      if (namedFiles) {
+        Object.entries(namedFiles).forEach(([name, blob]) => formData.append(name, blob, `${name}.jpg`));
+      }
 
       const response = await fetch(url, {
         method: httpMethod,

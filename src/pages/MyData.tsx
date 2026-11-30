@@ -12,7 +12,7 @@ import TermsLink from '../components/common/TermsLink';
 import { Switch } from '../components/relance/ui/Switch';
 import { useAuth } from '../contexts/AuthContext';
 import { sbcApiService } from '../services/SBCApiService';
-import { getToken, handleApiResponse } from '../utils/apiHelpers';
+import { bearerHeader, handleApiResponse } from '../utils/apiHelpers';
 import { PRIVACY_POLICY_VERSION, isBenin, type ConsentRecord } from '../utils/privacy';
 import { fcfa } from '../lib/utils';
 import { headerDrop, pageFade } from '../utils/motion';
@@ -39,8 +39,7 @@ export default function MyData() {
     const downloadData = async () => {
         setDownload({ state: 'busy' });
         try {
-            const token = getToken();
-            const res = await fetch(sbcApiService.getDataExportUrl(), { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+            const res = await fetch(sbcApiService.getDataExportUrl(), { headers: bearerHeader() }); // or the session cookie (Phase 9)
             if (!res.ok) throw new Error(String(res.status));
             const blob = await res.blob();
             const url = window.URL.createObjectURL(blob);
@@ -123,7 +122,7 @@ export default function MyData() {
                 <Card title="Vos accords" icon={Shield01Icon}>
                     <ul className="space-y-2 text-sm">
                         <ConsentLine label="Conditions d’utilisation et politique de confidentialité" record={consents?.privacy}
-                            outdated={benin && !!consents?.privacy && consents.privacy.version !== PRIVACY_POLICY_VERSION} />
+                            outdated={!!consents?.privacy && consents.privacy.version !== PRIVACY_POLICY_VERSION} />
                         {(benin || consents?.dataTransfer) && (
                             <ConsentLine label="Hébergement et traitement de mes données hors du Bénin (serveurs en Allemagne)" record={consents?.dataTransfer} />
                         )}
@@ -217,7 +216,7 @@ export default function MyData() {
                 onCancel={closeDelete}
             >
                 <label className="mt-3 block text-sm font-medium text-ink" htmlFor="delete-password">Mot de passe</label>
-                <input id="delete-password" type="password" autoComplete="current-password" value={password}
+                <input data-openreplay-hidden="" id="delete-password" type="password" autoComplete="current-password" value={password}
                     onChange={(e) => { setPassword(e.target.value); setDeleteError(null); }}
                     onKeyDown={(e) => { if (e.key === 'Enter') void deleteAccount(); }}
                     className="mt-1 w-full h-11 rounded-tile border border-border bg-surface px-3 text-[15px] text-ink focus:outline-none focus:border-primary" />
