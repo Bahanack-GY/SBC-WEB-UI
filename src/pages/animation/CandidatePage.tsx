@@ -279,6 +279,11 @@ export default function CandidatePage() {
                                 Acheter un billet
                             </Link>
                         )}
+                        {canVote.code === 'PRESENCE_REQUIRED' && (
+                            <Link to="/events/mes-billets" className="self-start rounded-pill bg-primary px-4 py-2 text-sm font-semibold text-white">
+                                Afficher mon billet à l’entrée
+                            </Link>
+                        )}
                     </div>
                 ) : (
                     <section className="bg-surface border border-border rounded-card p-4 flex flex-col gap-4" aria-label="Voter">

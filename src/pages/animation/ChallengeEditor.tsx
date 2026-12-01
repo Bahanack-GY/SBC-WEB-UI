@@ -7,7 +7,7 @@ import { sbcApiService } from '../../services/SBCApiService';
 import type { ApiResponse } from '../../services/ApiResponse';
 import { TONE_CLASS, xaf, type Tone } from '../../lib/eventStatus';
 import {
-    CANDIDATE_STATUS, CHALLENGE_STATUS, PARTICIPATION_MODES, TIE_RULES, VOTER_SCOPES, VOTE_TX_STATUS, VOTING_MODES,
+    CANDIDATE_STATUS, CHALLENGE_STATUS, PARTICIPATION_MODES, PRESENCE_HINT, TIE_RULES, VOTER_SCOPES, VOTE_TX_STATUS, VOTING_MODES,
     challengePath, errorMessage, fmtDateTime, fromLocalInput, info, toLocalInput,
 } from '../../lib/animation';
 
@@ -517,7 +517,7 @@ function ExistingChallenge({ eventId, cid, me, onBack }: { eventId: string; cid:
                 <Section title="Participation" badge={<>{changedBadge(PART_K)}{lockBadge(['pMode'])}</>}>
                     {lockedK('pMode') && !terminal && <Notice kind="info">🔒 Verrouillé depuis l’ouverture des inscriptions : toute modification passe par une demande validée par SBC.</Notice>}
                     <fieldset disabled={!editable} className="space-y-3">
-                        <Field label="Qui peut participer ?">
+                        <Field label="Qui peut participer ?" hint={draft.pMode === 'PRESENT' ? PRESENCE_HINT : undefined}>
                             <select value={draft.pMode} onChange={(e) => set('pMode', e.target.value)} className={inputClass}>
                                 {PARTICIPATION_MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                             </select>
@@ -542,7 +542,7 @@ function ExistingChallenge({ eventId, cid, me, onBack }: { eventId: string; cid:
                         </Field>
                         {draft.vMode !== 'NONE' && draft.vMode !== 'JURY' && (
                             <>
-                                <Field label="Qui peut voter ?">
+                                <Field label="Qui peut voter ?" hint={draft.voterScope === 'PRESENT' ? PRESENCE_HINT : undefined}>
                                     <select value={draft.voterScope} onChange={(e) => set('voterScope', e.target.value)} className={inputClass}>
                                         {VOTER_SCOPES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                                     </select>
@@ -837,6 +837,7 @@ function StatusBar({ eventId, challenge: c, can, configErrors, eventSlug, onChan
             {base && c.status !== 'DRAFT' && (
                 <div className="flex flex-wrap gap-2 pt-1 border-t border-border">
                     <button onClick={() => leave(base)} className="text-xs text-primary font-medium pt-2">Page publique →</button>
+                    <VoteQrButton eventId={eventId} cid={c._id} />
                     {can('LIVE') && (
                         <>
                             <button onClick={() => leave(`${base}/live`)} className="text-xs text-primary font-medium pt-2">Écran live →</button>
@@ -847,6 +848,44 @@ function StatusBar({ eventId, challenge: c, can, configErrors, eventSlug, onChan
             )}
             {!eventSlug && c.status !== 'DRAFT' && <div className="text-[11px] text-ink-3">Liens publics indisponibles (événement sans adresse publique).</div>}
         </div>
+    );
+}
+
+// ---------- « QR de vote » for the venue ----------
+
+/** Shows the QR that opens the challenge page; to put on a screen at the venue. */
+function VoteQrButton({ eventId, cid }: { eventId: string; cid: string }) {
+    // The vote QR is a public link, so the session recording may show it (unlike the authenticator's).
+    const [qr, setQr] = useState<{ url: string; image: string } | null>(null);
+    const [open, setOpen] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const show = async () => {
+        setOpen(true); setError(null);
+        if (qr) return;
+        const res = await animationApi.manage.voteQr(eventId, cid);
+        if (res.apiReportedSuccess && res.body?.data?.qrDataUrl) setQr({ url: res.body.data.url, image: res.body.data.qrDataUrl });
+        else setError(errorMessage(res));
+    };
+    return (
+        <>
+            <button onClick={show} className="text-xs text-primary font-medium pt-2">QR de vote</button>
+            {open && (
+                <div role="dialog" aria-modal="true" aria-label="QR de vote" className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={() => setOpen(false)}>
+                    <div className="bg-surface rounded-card p-5 w-full max-w-sm flex flex-col items-center gap-3 text-center" onClick={(e) => e.stopPropagation()}>
+                        <h3 className="text-base font-bold text-ink">QR de vote</h3>
+                        <p className="text-xs text-ink-2">Affichez-le sur un écran : on le scanne avec son téléphone pour ouvrir le défi et voter.</p>
+                        {error ? <p className="text-sm text-danger">{error}</p>
+                            : qr ? <img src={qr.image} alt="QR de vote du défi" className="w-64 h-64" />
+                            : <p className="text-sm text-ink-3">Chargement…</p>}
+                        {qr && <p className="text-[11px] text-ink-3 break-all">{qr.url}</p>}
+                        <div className="flex gap-2">
+                            {qr && <a href={qr.image} download="qr-de-vote.png" className="rounded-pill bg-primary px-4 py-2 text-sm font-semibold text-white">Télécharger</a>}
+                            <button onClick={() => setOpen(false)} className="rounded-pill border border-border px-4 py-2 text-sm font-semibold text-ink">Fermer</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </>
     );
 }
 
