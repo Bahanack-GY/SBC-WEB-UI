@@ -80,6 +80,22 @@ export const VOTER_SCOPES = [
 /** « Présents » = the ticket was scanned at the entrance (Scanner). */
 export const PRESENCE_HINT = 'Seules les personnes dont le billet a été scanné à l’entrée peuvent le faire. Affichez le « QR de vote » sur un écran sur place.';
 
+export const FORMATS = [
+    { value: 'LEADERBOARD', label: 'Classement', hint: 'Tous les candidats dans un même vote ; le classement final suit les scores.' },
+    { value: 'KNOCKOUT', label: 'Tournoi à élimination', hint: 'Tableau tiré au sort, puis des duels (8es, quarts, demies, finale) : le gagnant de chaque duel passe au tour suivant.' },
+];
+
+/** Tie rules a tournament duel can use (a duel needs one winner). */
+export const DUEL_TIE_RULES = ['EARLIEST_TO_REACH', 'JURY_DECIDES', 'ORGANIZER_DECIDES'];
+
+export const MATCH_STATUS: Record<string, { label: string; tone: 'muted' | 'primary' | 'accent' | 'success' | 'danger' }> = {
+    WAITING: { label: 'En attente', tone: 'muted' },
+    READY: { label: 'Prêt', tone: 'primary' },
+    LIVE: { label: 'En cours', tone: 'accent' },
+    DONE: { label: 'Terminé', tone: 'success' },
+    BYE: { label: 'Qualifié d’office', tone: 'muted' },
+};
+
 export const TIE_RULES = [
     { value: 'EARLIEST_TO_REACH', label: 'Premier arrivé au score', hint: 'Automatique : celui qui a atteint le score en premier passe devant.' },
     { value: 'SPLIT_PRIZE', label: 'Partage du prix', hint: 'Les ex æquo partagent le rang et la récompense.' },
