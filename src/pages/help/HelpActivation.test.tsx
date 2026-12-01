@@ -106,6 +106,27 @@ describe('Activation check', () => {
         expect(api.supportActivationCheck).toHaveBeenCalledWith({ reference: 'MP241117.1234' });
     });
 
+    it('a reference matching no SBC payment: says so, no request unless money was taken', async () => {
+        const user = userEvent.setup();
+        api.supportActivationStatus.mockResolvedValue(ok({ payins: [] }));
+        api.supportActivationCheck
+            .mockResolvedValueOnce(ok({ result: 'unknown_reference', ticketId: null, canReportDebit: true }))
+            .mockResolvedValueOnce(ok({ result: 'unknown_reference', ticketId: 't8' }));
+        renderPage(<HelpActivation />, '/aide/activation');
+        await user.type(await screen.findByLabelText(/La référence/), '0612345678');
+        await user.click(screen.getByRole('button', { name: 'Vérifier cette référence' }));
+        const status = await screen.findByRole('status');
+        expect(status).toHaveTextContent('Aucun paiement SBC avec cette référence');
+        expect(status).not.toHaveTextContent('L’opérateur ne trouve pas');
+        expect(screen.getByRole('link', { name: 'Payer mon pack' })).toHaveAttribute('href', '/abonnement');
+        expect(screen.queryByRole('link', { name: 'Voir ma demande' })).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'De l’argent a quand même été débité' }));
+        expect(api.supportActivationCheck).toHaveBeenLastCalledWith({ reference: '0612345678', moneyDebited: true });
+        expect(await screen.findByText('Demande envoyée')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Voir ma demande' })).toHaveAttribute('href', '/aide/demandes/t8');
+    });
+
     it('explains the hourly limit politely', async () => {
         api.supportActivationCheck.mockResolvedValue(fail(429, 'Too many requests'));
         const user = userEvent.setup();
