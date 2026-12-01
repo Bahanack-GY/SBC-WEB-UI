@@ -131,6 +131,18 @@ export function firstThisMinute(e: BackendError, now = Date.now()): boolean {
 export const sessionReplayConfigured = () => Boolean(PROJECT_KEY && INGEST);
 
 /**
+ * Phones with 2 GB of memory or less are not recorded (2026-12-01). On them Android closes the
+ * browser while the member is in another app (the authenticator, for a withdrawal code) with
+ * « Mémoire insuffisante », and the recorder's memory makes that more likely. Live assistance
+ * needs the recorder, so it is not available on those phones either. `deviceMemory` is Chrome's
+ * rounded figure (0.25 … 8); a browser that does not give it (Safari, Firefox) is recorded.
+ */
+export function lowMemoryDevice(nav: { deviceMemory?: unknown } | undefined = typeof navigator === 'undefined' ? undefined : (navigator as { deviceMemory?: unknown })): boolean {
+    const m = nav?.deviceMemory;
+    return typeof m === 'number' && m > 0 && m <= 2;
+}
+
+/**
  * Keeps the recording in step with who is signed in. Never throws: replay must not break the app.
  * - first call: starts recording (with the member's id when signed in);
  * - signed out → signed in: the same recording gets the member's id (the sign-in is in it);
@@ -187,7 +199,7 @@ export function currentReplay(): { sessionId: string; url: string } | undefined 
 /** Mounted once in the app: records from the start, with the member's id once signed in. */
 export function useSessionReplay(userId: string | null | undefined, ready = true): void {
     useEffect(() => {
-        if (ready) void startSessionReplay(userId ?? null);
+        if (ready && !lowMemoryDevice()) void startSessionReplay(userId ?? null);
     }, [userId, ready]);
 }
 

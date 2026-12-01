@@ -9,6 +9,7 @@ import { handleApiResponse } from '../utils/apiHelpers';
 import { motion } from 'motion/react';
 import { ANNONCEUR_HOME } from '../utils/annonceur';
 import WithdrawalAppCodeForm from '../components/security/WithdrawalAppCodeForm';
+import { clearPendingWithdrawalCode, loadPendingWithdrawalCode, savePendingWithdrawalCode } from '../utils/pendingWithdrawalCode';
 
 /**
  * Matches the server's per-account cooldown. "Renvoyer" used to have none —
@@ -27,13 +28,33 @@ function OTP() {
   const [error, setError] = useState('');
   const location = useLocation();
   const navigate = useNavigate();
-  const { verifyOtp: authVerifyOtp } = useAuth();
+  const { verifyOtp: authVerifyOtp, user } = useAuth();
   const [showModal, setShowModal] = useState(false);
   const [modalContent, setModalContent] = useState<{ type: 'success' | 'error' | 'confirm', message: string, onConfirm?: () => void } | null>(null);
   const [showMethodModal, setShowMethodModal] = useState(false);
 
+  // A withdrawal waiting for its code is also kept on the device: when Android closes the
+  // browser while the member reads the code in the authenticator app, the reloaded page can
+  // lose its navigation state, and it used to send them away (utils/pendingWithdrawalCode.ts).
+  const [resumed] = useState(() => (location.state ? null : loadPendingWithdrawalCode(user?.id)));
+  const pageState = location.state || (resumed ? {
+    withdrawalId: resumed.withdrawalId,
+    withdrawalAmount: resumed.withdrawalAmount,
+    withdrawalCurrency: resumed.withdrawalCurrency,
+    confirmWith: resumed.confirmWith,
+    flow: 'withdrawal',
+  } : {});
+
   // Get data from navigation state, including withdrawalId, amount, and currency
-  const { userId: userIdFromState, email: emailFromState, fromRegistration, fromLogin, withdrawalId, withdrawalAmount, withdrawalCurrency, flow, resendAfterSeconds, annonceur, confirmWith } = location.state || {};
+  const { userId: userIdFromState, email: emailFromState, fromRegistration, fromLogin, withdrawalId, withdrawalAmount, withdrawalCurrency, flow, resendAfterSeconds, annonceur, confirmWith } = pageState;
+
+  useEffect(() => {
+    if (location.state?.withdrawalId) {
+      savePendingWithdrawalCode({ withdrawalId, withdrawalAmount, withdrawalCurrency, confirmWith, userId: user?.id ?? null });
+    }
+    // Saved once per withdrawal; the member's id only narrows who may resume it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [withdrawalId]);
 
   // A withdrawal of a member who has the authenticator app is confirmed with the app's code:
   // nothing is e-mailed (Security plan Phase 3). Known from the withdrawal answer (confirmWith),
@@ -99,6 +120,7 @@ function OTP() {
           verificationCode: otpCode,
         });
         handleApiResponse(response);
+        clearPendingWithdrawalCode();
         setModalContent({ type: 'success', message: 'Retrait vérifié. Votre paiement est en cours de traitement.' });
         setShowModal(true);
         navigate('/transaction-confirmation', { state: { transactionId: withdrawalId, withdrawalAmount, withdrawalCurrency } });
@@ -213,7 +235,7 @@ function OTP() {
               transactionId={withdrawalId}
               amount={withdrawalAmount}
               currency={withdrawalCurrency}
-              onConfirmed={() => navigate('/transaction-confirmation', { state: { transactionId: withdrawalId, withdrawalAmount, withdrawalCurrency } })}
+              onConfirmed={() => { clearPendingWithdrawalCode(); navigate('/transaction-confirmation', { state: { transactionId: withdrawalId, withdrawalAmount, withdrawalCurrency } }); }}
             />
           )}
         </div>

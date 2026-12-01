@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { currentReplay, firstThisMinute, isSecretField, sanitizeNetwork, setSessionReplayFactoryForTests, startSessionReplay, stopSessionReplay, type BackendError } from './sessionReplay';
+import { currentReplay, firstThisMinute, isSecretField, lowMemoryDevice, sanitizeNetwork, setSessionReplayFactoryForTests, startSessionReplay, stopSessionReplay, type BackendError } from './sessionReplay';
 
 const field = (html: string) => {
     const d = document.createElement('div');
@@ -159,3 +159,14 @@ describe('one backend error event a minute', () => {
     });
 });
 
+
+describe('phones with little memory are not recorded', () => {
+  it('2 GB or less (Chrome rounds deviceMemory) → no recording; more, or unknown → recorded', () => {
+    expect(lowMemoryDevice({ deviceMemory: 0.5 })).toBe(true);
+    expect(lowMemoryDevice({ deviceMemory: 1 })).toBe(true);
+    expect(lowMemoryDevice({ deviceMemory: 2 })).toBe(true);
+    expect(lowMemoryDevice({ deviceMemory: 4 })).toBe(false);
+    expect(lowMemoryDevice({})).toBe(false); // Safari, Firefox
+    expect(lowMemoryDevice(undefined)).toBe(false);
+  });
+});
