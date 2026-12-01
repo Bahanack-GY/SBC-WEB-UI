@@ -134,7 +134,7 @@ export type ActivationStatus = {
 };
 export type CheckResult = {
     /** not_finished: the payment was never sent to an operator (abandoned checkout). */
-    result: 'confirmed' | 'pending' | 'not_found' | 'failed' | 'provider_unavailable' | 'not_finished';
+    result: 'confirmed' | 'pending' | 'not_found' | 'failed' | 'provider_unavailable' | 'not_finished' | 'unknown_reference';
     /** not_finished only: the member can still say money left the account, which opens a request. */
     canReportDebit?: boolean;
     ticketId?: string;
