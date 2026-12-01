@@ -73,6 +73,8 @@ export const animationApi = {
         createChallenge: (eventId: string, body: Record<string, unknown>): Promise<ApiResponse> => sbcApiService.post(`${M(eventId)}/challenges`, { body }),
         challenge: (eventId: string, cid: string): Promise<ApiResponse> => sbcApiService.get(`${M(eventId)}/challenges/${cid}`, { skipDeduplication: true }),
         updateChallenge: (eventId: string, cid: string, body: Record<string, unknown>): Promise<ApiResponse> => sbcApiService.patch(`${M(eventId)}/challenges/${cid}`, { body }),
+        /** « QR de vote » for a screen at the venue: `{ url, qrDataUrl }`. */
+        voteQr: (eventId: string, cid: string): Promise<ApiResponse> => sbcApiService.get(`${M(eventId)}/challenges/${cid}/vote-qr`, { skipDeduplication: true }),
         transition: (eventId: string, cid: string, to: string, reason?: string): Promise<ApiResponse> =>
             sbcApiService.post(`${M(eventId)}/challenges/${cid}/transition`, { body: { to, reason } }),
         cancel: (eventId: string, cid: string, reason: string): Promise<ApiResponse> => sbcApiService.post(`${M(eventId)}/challenges/${cid}/cancel`, { body: { reason } }),

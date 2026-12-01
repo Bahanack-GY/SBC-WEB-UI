@@ -67,13 +67,18 @@ export const PARTICIPATION_MODES = [
     { value: 'OPEN', label: 'Tout membre SBC' },
     { value: 'TICKET_HOLDERS', label: 'Détenteurs d’un billet' },
     { value: 'TICKET_TYPES', label: 'Certains types de billets' },
+    { value: 'PRESENT', label: 'Personnes présentes (billet scanné à l’entrée)' },
 ];
 
 export const VOTER_SCOPES = [
     { value: 'ANY_SBC_USER', label: 'Tout membre SBC' },
     { value: 'TICKET_HOLDERS', label: 'Détenteurs d’un billet' },
     { value: 'TICKET_TYPES', label: 'Certains types de billets' },
+    { value: 'PRESENT', label: 'Personnes présentes (billet scanné à l’entrée)' },
 ];
+
+/** « Présents » = the ticket was scanned at the entrance (Scanner). */
+export const PRESENCE_HINT = 'Seules les personnes dont le billet a été scanné à l’entrée peuvent le faire. Affichez le « QR de vote » sur un écran sur place.';
 
 export const TIE_RULES = [
     { value: 'EARLIEST_TO_REACH', label: 'Premier arrivé au score', hint: 'Automatique : celui qui a atteint le score en premier passe devant.' },
@@ -112,6 +117,7 @@ export const ELIGIBILITY_SCOPES = [
     { value: 'TICKET_TYPES', label: 'Certains types de billets' },
     { value: 'CHALLENGE_PARTICIPANTS', label: 'Candidats d’un défi' },
     { value: 'CHALLENGE_VOTERS', label: 'Votants d’un défi' },
+    { value: 'PRESENT', label: 'Personnes présentes (billet scanné)' },
 ];
 
 const ordinal = (n: number) => (n === 1 ? '1er' : `${n}e`);
@@ -164,6 +170,7 @@ export const errorMessage = (res: { message?: string; body?: any }) => {
         RATE_LIMITED: 'Trop de votes en peu de temps. Patientez une minute.',
         VOTING_CLOSED: 'Les votes ne sont pas ouverts.',
         TICKET_REQUIRED: res?.body?.message || 'Réservé aux détenteurs d’un billet.',
+        PRESENCE_REQUIRED: res?.body?.message || 'Réservé aux personnes présentes : faites scanner votre billet à l’entrée.',
         SELF_VOTE: 'Vous ne pouvez pas voter pour vous-même.',
     };
     return (code && map[code]) || res?.body?.message || res?.message || 'Une erreur est survenue.';

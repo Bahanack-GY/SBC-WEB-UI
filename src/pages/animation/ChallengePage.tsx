@@ -267,6 +267,9 @@ export default function ChallengePage() {
                                     {(canParticipate.code === 'TICKET_REQUIRED' || canParticipate.code === 'TICKET_TYPE_REQUIRED') && c.event && (
                                         <> <Link to={`/events/${encodeURIComponent(c.event.slug)}`} className="font-semibold text-primary underline">Acheter un billet</Link></>
                                     )}
+                                    {canParticipate.code === 'PRESENCE_REQUIRED' && (
+                                        <> <Link to="/events/mes-billets" className="font-semibold text-primary underline">Afficher mon billet</Link></>
+                                    )}
                                 </p>
                             )}
                         </>

@@ -271,6 +271,9 @@ export default function RegisterChallenge() {
                 <div className="bg-accent-soft rounded-card p-4 flex flex-col gap-2 items-start">
                     <p className="text-sm font-semibold text-ink">{elig.message || 'Vous ne pouvez pas participer à ce défi.'}</p>
                     {TICKET_CODES.includes(elig.code) && eventLink}
+                    {elig.code === 'PRESENCE_REQUIRED' && (
+                        <Link to="/events/mes-billets" className="rounded-pill bg-primary px-4 py-2 text-sm font-semibold text-white">Afficher mon billet à l’entrée</Link>
+                    )}
                 </div>
             ) : elig?.ok ? (
                 <p className="bg-success-soft rounded-card p-3 text-sm text-success flex items-center gap-2">
