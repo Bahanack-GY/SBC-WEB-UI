@@ -3,11 +3,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 import BackButton from '../../components/common/BackButton';
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges';
 import { animationApi } from '../../services/animationApi';
+import TournamentBracket, { type Bracket, type Match } from '../../components/animation/TournamentBracket';
 import { sbcApiService } from '../../services/SBCApiService';
 import type { ApiResponse } from '../../services/ApiResponse';
 import { TONE_CLASS, xaf, type Tone } from '../../lib/eventStatus';
 import {
-    CANDIDATE_STATUS, CHALLENGE_STATUS, PARTICIPATION_MODES, PRESENCE_HINT, TIE_RULES, VOTER_SCOPES, VOTE_TX_STATUS, VOTING_MODES,
+    CANDIDATE_STATUS, CHALLENGE_STATUS, DUEL_TIE_RULES, FORMATS, PARTICIPATION_MODES, PRESENCE_HINT, TIE_RULES, VOTER_SCOPES, VOTE_TX_STATUS, VOTING_MODES,
     challengePath, errorMessage, fmtDateTime, fromLocalInput, info, toLocalInput,
 } from '../../lib/animation';
 
@@ -132,6 +133,7 @@ type Draft = {
     selfVoteAllowed: boolean; showVoteCounts: boolean;
     method: string; publicWeight: string; juryWeight: string; criteria: Criterion[];
     tieRule: string; rankRewards: { rank: string; rewardId: string }[];
+    format: string; tPaid: boolean; tThird: boolean; tMinutes: string;
 };
 type K = keyof Draft;
 
@@ -170,6 +172,10 @@ const FIELDS: Record<K, { path: string; label: string; kind?: 'date' | 'num' }> 
     criteria: { path: 'scoring.criteria', label: 'Critères du jury' },
     tieRule: { path: 'tieRule', label: 'Règle d’égalité' },
     rankRewards: { path: 'rankRewards', label: 'Récompenses de classement' },
+    format: { path: 'format', label: 'Format' },
+    tPaid: { path: 'tournament.paidVotesInDuels', label: 'Votes payants dans les duels' },
+    tThird: { path: 'tournament.thirdPlaceMatch', label: 'Petite finale' },
+    tMinutes: { path: 'tournament.duelMinutes', label: 'Durée d’un duel (min)', kind: 'num' },
 };
 const PATH_LABEL: Record<string, string> = Object.fromEntries(Object.values(FIELDS).map((f) => [f.path, f.label]));
 const pathLabel = (p: string) => PATH_LABEL[p] ?? (p === 'packages' ? 'Packs de votes' : p);
@@ -194,6 +200,8 @@ const toDraft = (c: any): Draft => ({
     criteria: (c.scoring?.criteria ?? []).map((x: any) => ({ key: x.key, label: x.label, weight: String(x.weight), maxScore: String(x.maxScore) })),
     tieRule: c.tieRule ?? 'EARLIEST_TO_REACH',
     rankRewards: (c.rankRewards ?? []).map((r: any) => ({ rank: String(r.rank), rewardId: String(r.rewardId) })),
+    format: c.format ?? 'LEADERBOARD', tPaid: Boolean(c.tournament?.paidVotesInDuels), tThird: Boolean(c.tournament?.thirdPlaceMatch),
+    tMinutes: String(c.tournament?.duelMinutes ?? 5),
 });
 
 const apiValue = (k: K, d: Draft): unknown => {
@@ -422,6 +430,9 @@ function ExistingChallenge({ eventId, cid, me, onBack }: { eventId: string; cid:
     const VOTE_K: K[] = ['vMode', 'voterScope', 'voterTicketTypeIds', 'perPeriod', 'period', 'perCandidatePerPeriod', 'totalPerChallenge', 'selfVoteAllowed', 'showVoteCounts'];
     const SCORE_K: K[] = ['method', 'publicWeight', 'juryWeight', 'criteria'];
     const TIE_K: K[] = ['tieRule', 'rankRewards'];
+    const FORMAT_K: K[] = ['format', 'tPaid', 'tThird', 'tMinutes'];
+    const knockout = draft.format === 'KNOCKOUT';
+    const savedKnockout = c.format === 'KNOCKOUT';
     const savedMode: string = c.voting?.mode ?? 'FREE';
     const deadlineOnlyLater = idx >= sIdx('ACTIVE') && idx < sIdx('VOTING_CLOSED');
     const criteriaTotal = draft.criteria.reduce((s, x) => s + (Number(x.weight) || 0), 0);
@@ -446,6 +457,12 @@ function ExistingChallenge({ eventId, cid, me, onBack }: { eventId: string; cid:
                             <button onClick={unsaved.discardStoredDraft} className={btnGhost}>Ignorer</button>
                         </div>
                     </div>
+                )}
+                {c.duelMatchId && c.parentChallengeId && (
+                    <Notice kind="info">
+                        Ce défi est un duel du tournoi : il a été créé à son ouverture et le gagnant passe au tour suivant dès que le résultat est figé.{' '}
+                        <button onClick={() => leave(`/events/organizer/${eventId}/animation/defis/${c.parentChallengeId}`)} className="font-semibold text-primary underline">Retour au tableau</button>
+                    </Notice>
                 )}
                 <StatusBar eventId={eventId} challenge={c} can={can} configErrors={data.configErrors} eventSlug={eventSlug} onChanged={() => reload(true)} leave={leave} />
 
@@ -493,7 +510,37 @@ function ExistingChallenge({ eventId, cid, me, onBack }: { eventId: string; cid:
                 </Section>
 
                 {/* ---------- Calendrier ---------- */}
+                {/* ---------- Format ---------- */}
+                {!c.duelMatchId && (
+                    <Section title="Format" badge={<>{changedBadge(FORMAT_K)}{lockBadge(['format', 'tPaid'])}</>} defaultOpen={status === 'DRAFT'}>
+                        <fieldset disabled={!editable} className="space-y-3">
+                            <div className="space-y-2">
+                                {FORMATS.map((f) => (
+                                    <label key={f.value} className={`flex items-start gap-2 border rounded-tile p-2 ${draft.format === f.value ? 'border-primary bg-primary-soft' : 'border-border'}`}>
+                                        <input type="radio" name="format" checked={draft.format === f.value} disabled={lockedK('format')} onChange={() => set('format', f.value)} className="mt-1" />
+                                        <span>
+                                            <span className="block text-sm font-medium text-ink">{f.label}</span>
+                                            <span className="block text-xs text-ink-2">{f.hint}</span>
+                                        </span>
+                                    </label>
+                                ))}
+                            </div>
+                            {knockout && (
+                                <div className="space-y-3 border-t border-border pt-3">
+                                    <Field label="Durée d’un duel (minutes)" locked={lockedK('tMinutes')} hint="Durée proposée à l’ouverture de chaque duel ; modifiable duel par duel.">
+                                        <input type="number" min={1} max={240} value={draft.tMinutes} onChange={(e) => set('tMinutes', e.target.value)} className={inputClass} />
+                                    </Field>
+                                    {allowsPaid(draft.vMode) && <Check label="Votes payants dans chaque duel (les packs du défi sont repris)" checked={draft.tPaid} onChange={(v) => set('tPaid', v)} />}
+                                    <Check label="Petite finale (3e place) entre les perdants des demi-finales" checked={draft.tThird} onChange={(v) => set('tThird', v)} />
+                                    <div className="text-[11px] text-ink-3">Le tableau est tiré au sort après la clôture des inscriptions (2 à 64 candidats ; s’il n’y en a pas 4, 8, 16, 32 ou 64, certains sont qualifiés d’office pour le 2e tour). Chaque duel se vote avec les règles de vote et de notation de ce défi.</div>
+                                </div>
+                            )}
+                        </fieldset>
+                    </Section>
+                )}
+
                 <Section title="Calendrier" badge={<>{changedBadge(SCHED_K)}{lockBadge(['startsAt'])}</>} defaultOpen={status === 'DRAFT'}>
+                    {knockout && <Notice kind="info">Tournoi : les dates de vote ne servent pas. Chaque duel s’ouvre quand vous le lancez et dure le temps choisi.</Notice>}
                     {lockedK('startsAt') && !terminal && (
                         <Notice kind="info">🔒 Calendrier verrouillé depuis le lancement : seule la clôture des votes peut être repoussée librement. Toute autre modification passe par une demande validée par SBC.</Notice>
                     )}
@@ -637,7 +684,7 @@ function ExistingChallenge({ eventId, cid, me, onBack }: { eventId: string; cid:
                     <fieldset disabled={!editable} className="space-y-3">
                         <div className="space-y-2">
                             <div className="text-xs text-ink-2">En cas d’égalité</div>
-                            {TIE_RULES.map((t) => (
+                            {TIE_RULES.filter((t) => !knockout || DUEL_TIE_RULES.includes(t.value)).map((t) => (
                                 <label key={t.value} className={`flex items-start gap-2 border rounded-tile p-2 ${draft.tieRule === t.value ? 'border-primary bg-primary-soft' : 'border-border'}`}>
                                     <input type="radio" name="tieRule" checked={draft.tieRule === t.value} onChange={() => set('tieRule', t.value)} className="mt-1" />
                                     <span>
@@ -649,6 +696,7 @@ function ExistingChallenge({ eventId, cid, me, onBack }: { eventId: string; cid:
                         </div>
                         <div className="space-y-2">
                             <div className="text-xs text-ink-2">Récompenses remises au classement (au moment où le résultat est figé)</div>
+                            {knockout && <div className="text-[11px] text-ink-3">Tournoi : 1 = vainqueur, 2 = finaliste, 3 et 4 = demi-finalistes (3 partagé sans petite finale), 5 = perdants des quarts, 9 = perdants des 8es…</div>}
                             {draft.rankRewards.map((r, i) => (
                                 <div key={i} className="grid grid-cols-[70px_1fr_auto] gap-2 items-center">
                                     <input type="number" min={1} value={r.rank} onChange={(e) => set('rankRewards', draft.rankRewards.map((x, j) => (j === i ? { ...x, rank: e.target.value } : x)))} placeholder="Rang" className={inputClass} />
@@ -674,13 +722,19 @@ function ExistingChallenge({ eventId, cid, me, onBack }: { eventId: string; cid:
                     <CandidatesCard eventId={eventId} cid={cid} canModerate={can('MODERATE') && !terminal && status !== 'RESULTS_PENDING'} categories={c.participation?.categories ?? []} canAdd={can('MODERATE') && idx < sIdx('VOTING_CLOSED') && status !== 'CANCELLED'} onChanged={() => reload(true)} />
                 </Section>
 
-                {can('MONEY') && allowsPaid(savedMode) && (
+                {can('MONEY') && allowsPaid(savedMode) && !savedKnockout && (
                     <Section title="Votes & paiements" badge={c.counters?.paidRevenue ? <Badge label={xaf(c.counters.paidRevenue)} tone="success" /> : undefined}>
                         <MoneyCard eventId={eventId} cid={cid} counters={c.counters ?? {}} />
                     </Section>
                 )}
 
-                {savedMode !== 'NONE' && idx >= sIdx('ACTIVE') && (
+                {savedKnockout && idx >= sIdx('PROGRAMMED') && (
+                    <Section title="Tableau du tournoi" defaultOpen={idx >= sIdx('REGISTRATION_CLOSED')}>
+                        <TournamentCard eventId={eventId} cid={cid} status={status} canDraw={can('TRANSITION')} canLive={can('LIVE')} eventSlug={eventSlug} leave={leave} onChanged={() => reload(true)} />
+                    </Section>
+                )}
+
+                {!savedKnockout && savedMode !== 'NONE' && idx >= sIdx('ACTIVE') && (
                     <Section title="Classement" badge={status === 'VOTING_OPEN' ? <Badge label="● En direct" tone="success" /> : undefined} defaultOpen={status === 'VOTING_OPEN'}>
                         <BoardCard eventId={eventId} cid={cid} live={status === 'VOTING_OPEN'} />
                     </Section>
@@ -766,7 +820,8 @@ function StatusBar({ eventId, challenge: c, can, configErrors, eventSlug, onChan
     const [busy, setBusy] = useState(false);
     const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string; list?: string[] } | null>(null);
     const st = info(CHALLENGE_STATUS, c.status);
-    const moves = NEXT[c.status] ?? [];
+    // A tournament's votes happen in its duels; it reaches its result by itself after the last one.
+    const moves = c.format === 'KNOCKOUT' && c.status === 'ACTIVE' ? [] : NEXT[c.status] ?? [];
 
     const go = async (to: string) => {
         setBusy(true); setMsg(null);
@@ -847,6 +902,67 @@ function StatusBar({ eventId, challenge: c, can, configErrors, eventSlug, onChan
                 </div>
             )}
             {!eventSlug && c.status !== 'DRAFT' && <div className="text-[11px] text-ink-3">Liens publics indisponibles (événement sans adresse publique).</div>}
+        </div>
+    );
+}
+
+// ---------- tournament bracket (organiser) ----------
+
+function TournamentCard({ eventId, cid, status, canDraw, canLive, eventSlug, leave, onChanged }: {
+    eventId: string; cid: string; status: string; canDraw: boolean; canLive: boolean; eventSlug?: string; leave: (path: string) => void; onChanged: () => void;
+}) {
+    const [b, setB] = useState<Bracket | null>(null);
+    const [err, setErr] = useState<string | null>(null);
+    const [busy, setBusy] = useState<string | null>(null);
+    const [confirmDraw, setConfirmDraw] = useState(false);
+    const load = useCallback(async () => {
+        const r = await animationApi.manage.bracket(eventId, cid);
+        if (r.apiReportedSuccess) { setB(r.body.data); setErr(null); } else setErr(errText(r));
+    }, [eventId, cid]);
+    useEffect(() => {
+        load();
+        if (status !== 'ACTIVE') return;
+        const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 5000);
+        return () => clearInterval(t);
+    }, [load, status]);
+    const act = async (id: string, fn: () => Promise<ApiResponse>) => {
+        setBusy(id); setErr(null);
+        const r = await fn();
+        setBusy(null);
+        if (!r.apiReportedSuccess) setErr(errText(r));
+        await load();
+        onChanged();
+    };
+    const drawable = !b?.size && ['REGISTRATION_CLOSED', 'ACTIVE'].includes(status);
+    return (
+        <div className="space-y-3">
+            {err && <Notice kind="error">{err}</Notice>}
+            {!b?.size && !drawable && <div className="text-xs text-ink-2">Le tirage du tableau se fait une fois les inscriptions closes.</div>}
+            {drawable && canDraw && (confirmDraw ? (
+                <div className="bg-accent-soft rounded-card p-3 space-y-2">
+                    <div className="text-sm text-ink">Tirer le tableau maintenant ? Le tirage est définitif : plus aucune inscription ensuite, et il ne peut pas être refait.</div>
+                    <div className="flex gap-2">
+                        <button disabled={busy === 'draw'} onClick={() => act('draw', () => animationApi.manage.drawBracket(eventId, cid))} className={`flex-1 ${btnPrimary}`}>Tirer au sort</button>
+                        <button onClick={() => setConfirmDraw(false)} className={btnGhost}>Annuler</button>
+                    </div>
+                </div>
+            ) : (
+                <button onClick={() => setConfirmDraw(true)} className={`w-full ${btnPrimary}`}>Tirer le tableau au sort</button>
+            ))}
+            {b && (
+                <TournamentBracket
+                    bracket={b}
+                    eventSlug={eventSlug}
+                    manage={{
+                        canLive, busyId: busy,
+                        onOpen: (m: Match, minutes: number) => act(m._id, () => animationApi.manage.openDuel(eventId, cid, m._id, minutes)),
+                        onClose: (m: Match) => act(m._id, () => animationApi.manage.closeDuel(eventId, cid, m._id)),
+                        duelEditorPath: (duelId: string) => `/events/organizer/${eventId}/animation/defis/${duelId}`,
+                        onLeave: leave,
+                    }}
+                />
+            )}
+            {b?.finishedAt && <Notice kind="success">Tournoi terminé : figez puis publiez le résultat ci-dessous.</Notice>}
         </div>
     );
 }

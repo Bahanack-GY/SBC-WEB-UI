@@ -176,7 +176,7 @@ export default function CandidatePage() {
     const selfBlocked = isSelf && !c.voting?.selfVoteAllowed;
     const canVote = me?.canVote;
     const freeOn = FREE_MODES.includes(mode) && quota?.enabled !== false;
-    const paidOn = PAID_MODES.includes(mode);
+    const paidOn = PAID_MODES.includes(mode) && !challenge?.voting?.noPaid;
     const packs: any[] = c.packages ?? [];
     const selectedPack = packs.find((p) => p._id === packId);
     const rank = liveRank ?? candidate.rank;

@@ -29,6 +29,8 @@ export const animationApi = {
     /** Server-Sent Events URL for the live board (EventSource can't send headers: public data only). */
     streamUrl: (id: string): string => `${getBaseUrl()}${P}/challenges/${id}/stream`,
     result: (id: string): Promise<ApiResponse> => sbcApiService.get(`${P}/challenges/${id}/result`, pub),
+    /** A KNOCKOUT tournament's bracket (rounds, duels, live scores, the draw's proof). */
+    bracket: (id: string): Promise<ApiResponse> => sbcApiService.get(`${P}/challenges/${id}/bracket`, { ...pub, skipDeduplication: true }),
     drawProof: (drawId: string): Promise<ApiResponse> => sbcApiService.get(`${P}/draws/${drawId}/proof`, pub),
     eventDraws: (slug: string): Promise<ApiResponse> => sbcApiService.get(`${P}/events/${encodeURIComponent(slug)}/draws`, pub),
 
@@ -73,6 +75,12 @@ export const animationApi = {
         createChallenge: (eventId: string, body: Record<string, unknown>): Promise<ApiResponse> => sbcApiService.post(`${M(eventId)}/challenges`, { body }),
         challenge: (eventId: string, cid: string): Promise<ApiResponse> => sbcApiService.get(`${M(eventId)}/challenges/${cid}`, { skipDeduplication: true }),
         updateChallenge: (eventId: string, cid: string, body: Record<string, unknown>): Promise<ApiResponse> => sbcApiService.patch(`${M(eventId)}/challenges/${cid}`, { body }),
+        bracket: (eventId: string, cid: string): Promise<ApiResponse> => sbcApiService.get(`${M(eventId)}/challenges/${cid}/bracket`, { skipDeduplication: true }),
+        drawBracket: (eventId: string, cid: string): Promise<ApiResponse> => sbcApiService.post(`${M(eventId)}/challenges/${cid}/tournament/draw`, { body: {} }),
+        openDuel: (eventId: string, cid: string, matchId: string, minutes?: number): Promise<ApiResponse> =>
+            sbcApiService.post(`${M(eventId)}/challenges/${cid}/matches/${matchId}/open`, { body: { minutes } }),
+        closeDuel: (eventId: string, cid: string, matchId: string): Promise<ApiResponse> =>
+            sbcApiService.post(`${M(eventId)}/challenges/${cid}/matches/${matchId}/close`, { body: {} }),
         /** « QR de vote » for a screen at the venue: `{ url, qrDataUrl }`. */
         voteQr: (eventId: string, cid: string): Promise<ApiResponse> => sbcApiService.get(`${M(eventId)}/challenges/${cid}/vote-qr`, { skipDeduplication: true }),
         transition: (eventId: string, cid: string, to: string, reason?: string): Promise<ApiResponse> =>
