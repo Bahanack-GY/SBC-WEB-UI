@@ -54,4 +54,22 @@ describe('Configurer l’application d’authentification', () => {
     await userEvent.click(finish);
     expect(onDone).toHaveBeenCalled();
   });
+
+  it('opened from inside a page form (« Modifier le profil »): its own steps run, the page form is not sent', async () => {
+    api.requestAuthenticatorSetup.mockResolvedValue(ok({ sentTo: 'ow***@gmail.com' }));
+    const pageSave = vi.fn((e: React.FormEvent) => e.preventDefault());
+    renderPage(
+      <form onSubmit={pageSave} aria-label="Profil">
+        <input aria-label="Nom" defaultValue="Jean" />
+        <AuthenticatorSetupSheet open onClose={() => undefined} onDone={() => undefined} />
+      </form>,
+    );
+    const dialog = screen.getByRole('dialog');
+    // Drawn at the page root: no <form> inside the page's <form>.
+    expect(screen.getByRole('form', { name: 'Profil' }).contains(dialog)).toBe(false);
+    await userEvent.type(screen.getByLabelText('Mot de passe du compte'), 'Secret123!{Enter}');
+    expect(api.requestAuthenticatorSetup).toHaveBeenCalledWith('Secret123!');
+    expect(await screen.findByText('ow***@gmail.com')).toBeInTheDocument();
+    expect(pageSave).not.toHaveBeenCalled();
+  });
 });
