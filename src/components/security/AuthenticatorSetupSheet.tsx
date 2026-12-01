@@ -1,6 +1,7 @@
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel01Icon, Copy01Icon, Loading03Icon, LockPasswordIcon, Tick02Icon } from '@hugeicons/core-free-icons';
 import { useEffect, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { sbcApiService } from '../../services/SBCApiService';
 import { handleApiResponse } from '../../utils/apiHelpers';
 import { useBlockRemoteControl } from '../../services/remoteAssist';
@@ -110,7 +111,12 @@ export default function AuthenticatorSetupSheet({ open, onClose, onDone }: Props
   const primary = 'w-full bg-primary text-white rounded-xl py-3 font-medium flex items-center justify-center gap-2 disabled:opacity-60';
   const groupedSecret = qr?.secret.replace(/(.{4})/g, '$1 ').trim();
 
-  return (
+  // Drawn at the page root, never inside the page's own markup. The profile page opens it
+  // from inside its <form>: a <form> nested in a <form> was submitted by the browser itself
+  // (React never saw it), so « Envoyer le code » reloaded the page on /modifier-le-profil?
+  // and setup never started (prod, 2026-12-01). Each form below also stops its submit, since
+  // React still bubbles a portal's events to the profile form's onSubmit (its save).
+  return createPortal(
     <div className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="auth-setup-title">
       <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-6 max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
@@ -123,7 +129,7 @@ export default function AuthenticatorSetupSheet({ open, onClose, onDone }: Props
         </div>
 
         {step === 'password' && (
-          <form onSubmit={e => void sendCode(e)} className="space-y-4">
+          <form onSubmit={e => { e.stopPropagation(); void sendCode(e); }} className="space-y-4">
             <p className="text-sm text-gray-700">
               Pour protéger votre argent, un code de l’application d’authentification vous sera demandé pour chaque retrait
               et pour changer votre numéro Mobile Money ou votre portefeuille crypto.
@@ -145,7 +151,7 @@ export default function AuthenticatorSetupSheet({ open, onClose, onDone }: Props
         )}
 
         {step === 'email' && (
-          <form onSubmit={e => void checkEmailCode(e)} className="space-y-4">
+          <form onSubmit={e => { e.stopPropagation(); void checkEmailCode(e); }} className="space-y-4">
             <p className="text-sm text-gray-700">
               Un code a été envoyé à <strong>{sentTo}</strong>. Entrez-le pour prouver que c’est bien vous.
             </p>
@@ -171,7 +177,7 @@ export default function AuthenticatorSetupSheet({ open, onClose, onDone }: Props
         )}
 
         {step === 'scan' && qr && (
-          <form onSubmit={e => void confirmApp(e)} className="space-y-4">
+          <form onSubmit={e => { e.stopPropagation(); void confirmApp(e); }} className="space-y-4">
             <ol className="text-sm text-gray-700 list-decimal pl-5 space-y-1">
               <li>Dans l’application, touchez <strong>+</strong> puis <strong>Scanner un code QR</strong>.</li>
               <li>Scannez ce code. Sur ce même téléphone, utilisez plutôt la clé ci-dessous (« Saisir une clé »).</li>
@@ -237,6 +243,7 @@ export default function AuthenticatorSetupSheet({ open, onClose, onDone }: Props
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -16,11 +16,12 @@ vi.mock('../contexts/AuthContext', () => ({
 
 import OTP from './OTP';
 
-const open = (state: Record<string, unknown>) => render(
+const open = (state: Record<string, unknown> | null) => render(
   <QueryClientProvider client={new QueryClient()}>
     <MemoryRouter initialEntries={[{ pathname: '/otp', state }]}>
       <Routes>
         <Route path="/otp" element={<OTP />} />
+        <Route path="/connexion" element={<div>Page de connexion</div>} />
         <Route path="/transaction-confirmation" element={<div>Confirmation du retrait</div>} />
       </Routes>
     </MemoryRouter>
@@ -31,6 +32,7 @@ const withdrawal = { withdrawalId: 'TX1', withdrawalAmount: 5000, withdrawalCurr
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   api.getAuthenticatorStatus.mockResolvedValue(ok({ enabled: true, backupCodesRemaining: 10 }));
   api.verifyWithdrawal.mockResolvedValue(ok({ status: 'processing' }));
 });
@@ -63,3 +65,28 @@ describe('/otp for a withdrawal', () => {
     expect(screen.queryByLabelText('Code de l’application d’authentification')).toBeNull();
   });
 });
+
+describe('/otp after Android closed the browser (reloaded without its state)', () => {
+  it('picks the waiting withdrawal back up and confirms it, then forgets it', async () => {
+    open({ ...withdrawal, confirmWith: 'authenticator' }); // came from « Retirer »
+    expect(await screen.findByLabelText('Code de l’application d’authentification')).toBeInTheDocument();
+    cleanup(); // the member opens the authenticator app; the browser is closed
+
+    open(null); // reloaded on /otp with no navigation state
+    expect(await screen.findByLabelText('Code de l’application d’authentification')).toBeInTheDocument();
+    expect(screen.queryByText('Page de connexion')).toBeNull();
+    await userEvent.type(screen.getByLabelText('Code de l’application d’authentification'), '654321');
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmer le retrait' }));
+    await waitFor(() => expect(api.verifyWithdrawal).toHaveBeenCalledWith({ transactionId: 'TX1', verificationCode: '654321' }));
+    expect(await screen.findByText('Confirmation du retrait')).toBeInTheDocument();
+    expect(localStorage.getItem('sbc.pendingWithdrawalCode')).toBeNull();
+  });
+
+  it('a withdrawal older than 10 minutes is not resumed (the server closed it)', async () => {
+    localStorage.setItem('sbc.pendingWithdrawalCode', JSON.stringify({ withdrawalId: 'TX1', withdrawalAmount: 5000, withdrawalCurrency: 'XAF', savedAt: Date.now() - 11 * 60 * 1000 }));
+    open(null);
+    expect(await screen.findByText('Page de connexion')).toBeInTheDocument();
+    expect(localStorage.getItem('sbc.pendingWithdrawalCode')).toBeNull();
+  });
+});
+

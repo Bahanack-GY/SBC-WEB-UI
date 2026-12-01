@@ -6,6 +6,7 @@ import {
 } from '@hugeicons/core-free-icons';
 import { sbcApiService } from '../../services/SBCApiService';
 import { animationApi } from '../../services/animationApi';
+import TournamentBracket, { type Bracket } from '../../components/animation/TournamentBracket';
 import BackButton from '../../components/common/BackButton';
 import Skeleton from '../../components/common/Skeleton';
 import {
@@ -87,6 +88,8 @@ export default function ChallengePage() {
     const [listLoading, setListLoading] = useState(false);
     const [listError, setListError] = useState<string | null>(null);
     const reqId = useRef(0);
+    const [bracket, setBracket] = useState<Bracket | null>(null);
+    const [parent, setParent] = useState<{ name: string; slug: string } | null>(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -118,6 +121,28 @@ export default function ChallengePage() {
     }, [q]);
 
     const challengeId: string | undefined = challenge?._id;
+    const isTournament = challenge?.format === 'KNOCKOUT';
+
+    // A tournament's bracket, refreshed every 5 s while its duels are played (paused when hidden).
+    useEffect(() => {
+        if (!challengeId || !isTournament) return;
+        let stop = false;
+        const load = async () => {
+            const r = await animationApi.bracket(challengeId).catch(() => null);
+            if (!stop && r?.apiReportedSuccess) setBracket(r.body.data);
+        };
+        load();
+        if (challenge?.status !== 'ACTIVE') return () => { stop = true; };
+        const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 5000);
+        return () => { stop = true; clearInterval(t); };
+    }, [challengeId, isTournament, challenge?.status]);
+
+    // A duel links back to its tournament.
+    useEffect(() => {
+        const pid = challenge?.duelMatchId ? challenge?.parentChallengeId : null;
+        if (!pid) return;
+        animationApi.challenge(String(pid)).then((r) => { if (r.apiReportedSuccess) setParent({ name: r.body.data.name, slug: r.body.data.slug }); }).catch(() => undefined);
+    }, [challenge?.duelMatchId, challenge?.parentChallengeId]);
 
     const loadPage = async (p: number, replace: boolean) => {
         if (!challengeId) return;
@@ -180,7 +205,7 @@ export default function ChallengePage() {
     const header = c.imageFileId || c.event?.posterFileId;
     const prizes = (c.rankRewards ?? []).filter((r: any) => r.reward).sort((a: any, b: any) => a.rank - b.rank);
     const packages: any[] = c.packages ?? [];
-    const paidMode = PAID_MODES.includes(c.voting?.mode);
+    const paidMode = PAID_MODES.includes(c.voting?.mode) && !c.voting?.noPaid;
 
     const scheduleRows: { label: string; at?: string; future?: string }[] = [
         { label: 'Ouverture des inscriptions', at: s.registrationOpensAt },
@@ -191,7 +216,8 @@ export default function ChallengePage() {
     ].filter((r) => r.at);
 
     const headline =
-        status === 'REGISTRATION_OPEN' && s.registrationClosesAt && countdown(s.registrationClosesAt)
+        isTournament && status === 'ACTIVE' ? 'Tournoi en cours : suivez les duels du tableau.'
+        : status === 'REGISTRATION_OPEN' && s.registrationClosesAt && countdown(s.registrationClosesAt)
             ? `Inscriptions closes dans ${countdown(s.registrationClosesAt)}`
             : status === 'VOTING_OPEN' && s.votingClosesAt && countdown(s.votingClosesAt)
                 ? `Votes clos dans ${countdown(s.votingClosesAt)}`
@@ -267,11 +293,14 @@ export default function ChallengePage() {
                                     {(canParticipate.code === 'TICKET_REQUIRED' || canParticipate.code === 'TICKET_TYPE_REQUIRED') && c.event && (
                                         <> <Link to={`/events/${encodeURIComponent(c.event.slug)}`} className="font-semibold text-primary underline">Acheter un billet</Link></>
                                     )}
+                                    {canParticipate.code === 'PRESENCE_REQUIRED' && (
+                                        <> <Link to="/events/mes-billets" className="font-semibold text-primary underline">Afficher mon billet</Link></>
+                                    )}
                                 </p>
                             )}
                         </>
                     )}
-                    {LIVE_STATUSES.includes(status) && c.voting?.mode !== 'NONE' && (
+                    {LIVE_STATUSES.includes(status) && c.voting?.mode !== 'NONE' && !isTournament && (
                         <button
                             onClick={() => navigate(`${base}/live`)}
                             className={cn(
@@ -318,6 +347,19 @@ export default function ChallengePage() {
                 </div>
 
                 {c.description && <p className="text-sm text-ink-2 whitespace-pre-wrap leading-relaxed text-pretty">{c.description}</p>}
+
+                {c.duelMatchId && parent && (
+                    <Link to={challengePath(slug, parent.slug)} className="bg-primary-soft rounded-card p-3 text-sm font-semibold text-primary">
+                        Duel du tournoi « {parent.name} » — voir le tableau →
+                    </Link>
+                )}
+
+                {isTournament && (
+                    <section className="flex flex-col gap-3" aria-label="Tableau du tournoi">
+                        <h3 className="text-base font-bold text-ink">Le tableau</h3>
+                        {bracket ? <TournamentBracket bracket={bracket} eventSlug={slug} /> : <Skeleton height="h-32" rounded="rounded-card" />}
+                    </section>
+                )}
 
                 {prizes.length > 0 && (
                     <section className="bg-surface border border-border rounded-card p-4 flex flex-col gap-2">

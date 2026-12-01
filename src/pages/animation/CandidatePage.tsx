@@ -176,7 +176,7 @@ export default function CandidatePage() {
     const selfBlocked = isSelf && !c.voting?.selfVoteAllowed;
     const canVote = me?.canVote;
     const freeOn = FREE_MODES.includes(mode) && quota?.enabled !== false;
-    const paidOn = PAID_MODES.includes(mode);
+    const paidOn = PAID_MODES.includes(mode) && !challenge?.voting?.noPaid;
     const packs: any[] = c.packages ?? [];
     const selectedPack = packs.find((p) => p._id === packId);
     const rank = liveRank ?? candidate.rank;
@@ -277,6 +277,11 @@ export default function CandidatePage() {
                         {canVote.code === 'TICKET_REQUIRED' && (
                             <Link to={`/events/${encodeURIComponent(eventSlug)}`} className="self-start rounded-pill bg-primary px-4 py-2 text-sm font-semibold text-white">
                                 Acheter un billet
+                            </Link>
+                        )}
+                        {canVote.code === 'PRESENCE_REQUIRED' && (
+                            <Link to="/events/mes-billets" className="self-start rounded-pill bg-primary px-4 py-2 text-sm font-semibold text-white">
+                                Afficher mon billet à l’entrée
                             </Link>
                         )}
                     </div>
