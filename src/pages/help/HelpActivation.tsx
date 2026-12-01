@@ -43,6 +43,12 @@ const RESULT: Record<CheckResult['result'], { title: string; text: string; tone:
         text: 'Ce paiement n’a jamais été validé chez un opérateur : aucun argent n’a pu être prélevé. Pour activer votre compte, payez à nouveau votre pack.',
         tone: 'warning', icon: AlertCircleIcon,
     },
+    // 2026-12-01: a typed reference (often a phone number) that matches none of the member's SBC payments.
+    unknown_reference: {
+        title: 'Aucun paiement SBC avec cette référence',
+        text: 'Aucun de vos paiements SBC ne correspond à cette référence (un numéro de téléphone ne suffit pas). Choisissez votre paiement dans la liste ci-dessus, ou payez votre pack. Si de l’argent a quand même été débité, dites-le-nous : un agent vérifiera avec la référence de votre SMS.',
+        tone: 'warning', icon: AlertCircleIcon,
+    },
     provider_unavailable: {
         title: 'Vérification impossible pour le moment',
         text: 'Le service de l’opérateur ne répond pas. Un agent va vérifier votre paiement à la main : suivez sa réponse dans « Mes demandes ».',
@@ -179,7 +185,8 @@ function OutcomeCard({ outcome, onReportDebit, reporting }: { outcome: Outcome; 
     const r = outcome.result!;
     const ticketId = r.ticketId || idOf(r.ticket);
     // A never-finished payment the member says was debited anyway: a request is open.
-    const reported = r.result === 'not_finished' && !!ticketId;
+    const reportable = r.result === 'not_finished' || r.result === 'unknown_reference';
+    const reported = reportable && !!ticketId;
     const view = reported
         ? { ...RESULT.not_finished, title: 'Demande envoyée', text: 'Merci. Un agent va vérifier auprès de l’opérateur et vous répond dans « Mes demandes ».', tone: 'info' as Tone }
         : RESULT[r.result] ?? RESULT.pending;
@@ -197,7 +204,7 @@ function OutcomeCard({ outcome, onReportDebit, reporting }: { outcome: Outcome; 
                     <Link to="/aide/demandes/nouvelle?categorie=activation" className={secondaryBtn}>Écrire à un agent</Link>
                 </div>
             )}
-            {r.result === 'not_finished' && !reported && (
+            {reportable && !reported && (
                 <div className="flex flex-col gap-2">
                     <Link to="/abonnement" className={primaryBtn}>Payer mon pack</Link>
                     {r.canReportDebit !== false && (
