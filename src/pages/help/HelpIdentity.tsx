@@ -36,7 +36,7 @@ export default function HelpIdentity() {
     }
 
     const v = latest.data;
-    const showForm = !v || (v.status === 'refused' && retry) || (v.status === 'approved' && v.purpose !== motif);
+    const showForm = !v || (v.status !== 'pending' && retry) || (v.status === 'approved' && v.purpose !== motif);
     return (
         <HelpPage title={PURPOSES[motif].title}>
             {latest.isLoading ? <Skeletons count={2} /> : latest.isError ? (

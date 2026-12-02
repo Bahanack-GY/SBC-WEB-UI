@@ -65,6 +65,23 @@ describe('identity check (KYC level 3), member', () => {
         expect(screen.getByRole('button', { name: 'Envoyer à l’équipe SBC' })).toBeInTheDocument();
     });
 
+    it('fraud_hold accepted and released: says withdrawals are open; a new check can still be sent', async () => {
+        const user = userEvent.setup();
+        api.supportIdentityLatest.mockResolvedValue(ok({ id: 'v1', purpose: 'fraud_hold', ticketId: 't1', status: 'approved', submittedAt: null, decidedAt: '2026-12-02T11:00:00Z', holdRelease: 'released' }));
+        open('/aide/identite?motif=fraud_hold');
+        expect(await screen.findByTestId('identity-status')).toHaveTextContent('vos retraits sont débloqués');
+        expect(screen.queryByRole('button', { name: 'Envoyer à l’équipe SBC' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Envoyer une nouvelle vérification' }));
+        expect(screen.getByRole('button', { name: 'Envoyer à l’équipe SBC' })).toBeInTheDocument();
+    });
+
+    it('fraud_hold accepted but the hold could not be lifted: no « débloqués » promise', async () => {
+        api.supportIdentityLatest.mockResolvedValue(ok({ id: 'v1', purpose: 'fraud_hold', ticketId: 't1', status: 'approved', submittedAt: null, decidedAt: '2026-12-02T11:00:00Z', holdRelease: 'failed' }));
+        open('/aide/identite?motif=fraud_hold');
+        expect(await screen.findByTestId('identity-status')).toHaveTextContent('Il poursuit le traitement');
+        expect(screen.queryByRole('button', { name: 'Envoyer une nouvelle vérification' })).toBeNull();
+    });
+
     it('a refusal from the server is shown in French', async () => {
         const user = userEvent.setup();
         api.supportIdentitySubmit.mockResolvedValue(fail(409, 'Une vérification d’identité est déjà en cours. Attendez la réponse de l’équipe.'));

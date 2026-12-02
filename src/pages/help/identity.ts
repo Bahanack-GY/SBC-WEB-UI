@@ -11,7 +11,11 @@ import { SupportError, unwrap } from './support';
  */
 export type IdentityPurpose = 'fraud_hold' | 'authenticator_reset' | 'lost_access';
 export type IdentityKind = 'id_front' | 'id_back' | 'selfie';
-export type IdentityStatus = { id: string; purpose: IdentityPurpose; ticketId: string | null; status: 'pending' | 'approved' | 'refused'; submittedAt: string | null; decidedAt: string | null };
+export type IdentityStatus = {
+    id: string; purpose: IdentityPurpose; ticketId: string | null; status: 'pending' | 'approved' | 'refused'; submittedAt: string | null; decidedAt: string | null;
+    /** fraud_hold only (2026-12-02): accepting it lifts the withdrawal hold; what happened. */
+    holdRelease?: 'released' | 'not_held' | 'failed' | null;
+};
 
 export const PURPOSES: Record<IdentityPurpose, { title: string; why: string }> = {
     fraud_hold: {
