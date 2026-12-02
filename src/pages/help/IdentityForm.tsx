@@ -78,12 +78,24 @@ const STATUS: Record<IdentityStatus['status'], { title: string; text: string; to
 /** Where a verification stands; `onRetry` after a refusal. */
 export function IdentityStatusCard({ status, onRetry, ticketLink }: { status: IdentityStatus; onRetry?: () => void; ticketLink?: React.ReactNode }) {
     const s = STATUS[status.status];
+    // A « Débloquer mes retraits » check, once accepted, lifts the hold (2026-12-02). If a withdrawal is
+    // refused again later (a new reason), the member can send a new check from here.
+    const unblocked = status.status === 'approved' && status.purpose === 'fraud_hold'
+        && (status.holdRelease === 'released' || status.holdRelease === 'not_held');
     return (
         <Card title={s.title} icon={s.icon}>
-            <p className="text-sm text-ink-2" data-testid="identity-status">{s.text}</p>
+            <p className="text-sm text-ink-2" data-testid="identity-status">
+                {unblocked ? 'Votre identité a été vérifiée et vos retraits sont débloqués. Vous pouvez refaire votre retrait.' : s.text}
+            </p>
             {ticketLink && <div className="mt-3">{ticketLink}</div>}
             {status.status === 'refused' && onRetry && (
                 <button type="button" onClick={onRetry} className={`${primaryBtn} mt-3`}>Envoyer de nouvelles photos</button>
+            )}
+            {unblocked && onRetry && (
+                <>
+                    <p className="mt-3 text-xs text-ink-2">Un retrait est encore refusé ? Une nouvelle vérification est nécessaire.</p>
+                    <button type="button" onClick={onRetry} className={`${primaryBtn} mt-2`}>Envoyer une nouvelle vérification</button>
+                </>
             )}
         </Card>
     );
