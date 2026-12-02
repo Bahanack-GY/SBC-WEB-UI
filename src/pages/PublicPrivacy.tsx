@@ -4,12 +4,13 @@ import TermsLink from '../components/common/TermsLink';
 import { APDP_DELIBERATION } from '../utils/privacy';
 
 const EMAIL = 'reseautage.sbc@gmail.com';
+const EMAIL_BENIN = 'sniperbusinesscenter.benin@gmail.com';
 const Mail = () => <a href={`mailto:${EMAIL}`}>{EMAIL}</a>;
 const MyData = () => <Link to="/mes-donnees">Mes données personnelles</Link>;
 
 export default function PublicPrivacy() {
   return (
-    <LegalPage title="Politique de confidentialité" updated="Dernière mise à jour : 23 novembre 2026">
+    <LegalPage title="Politique de confidentialité" updated="Dernière mise à jour : 2 décembre 2026">
       <p>
         Sniper Business Center (« <strong>SBC</strong> », « nous ») protège vos données personnelles. Cette
         politique explique quelles informations nous collectons, pourquoi, avec qui nous les partageons, où
@@ -27,9 +28,15 @@ export default function PublicPrivacy() {
         Yaoundé (Nkolbisson), représentant légal M. Feussi Ngossoko Rufus Herma.
       </p>
       <p>
-        Adresse de contact : BP 6877, rue Sylvanie, Douala, Cameroun.<br />
+        Adresse de contact – Cameroun : BP 6877, rue Sylvanie, Douala, Cameroun.<br />
         Email : <Mail /><br />
         Téléphone : +237 6 82 90 35 35
+      </p>
+      <p>
+        Adresse de contact – Bénin :<br />
+        Siège : Porto-Novo, République du Bénin.<br />
+        Email : <a href={`mailto:${EMAIL_BENIN}`}>{EMAIL_BENIN}</a><br />
+        Téléphone : +229 01 99 11 37 70
       </p>
 
       <H id="autorisation-apdp">2. Autorisation de l'APDP</H>

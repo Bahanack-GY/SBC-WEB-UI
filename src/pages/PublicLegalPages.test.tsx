@@ -15,15 +15,28 @@ import PublicLegal from './PublicLegal';
 
 const APDP = 'Délibération n° 2026-523/AT/APDP/DST/SC du 27 août 2026';
 
+function expectBothContactAddresses(page: HTMLElement) {
+    expect(page).toHaveTextContent('Adresse de contact – Cameroun : BP 6877, rue Sylvanie, Douala, Cameroun.');
+    expect(page).toHaveTextContent('Adresse de contact – Bénin :');
+    expect(page).toHaveTextContent('Siège : Porto-Novo, République du Bénin.');
+    expect(page).toHaveTextContent('Téléphone : +229 01 99 11 37 70');
+    expect(screen.getByRole('link', { name: 'sniperbusinesscenter.benin@gmail.com' })).toHaveAttribute('href', 'mailto:sniperbusinesscenter.benin@gmail.com');
+}
+
 describe('privacy policy (/confidentialite)', () => {
-    it('names the controller, the APDP authorisation, and is dated 23 November 2026', () => {
+    it('gives the Cameroon and the Benin contact addresses', () => {
+        renderPage(<PublicPrivacy />, '/confidentialite');
+        expectBothContactAddresses(screen.getByRole('article'));
+    });
+
+    it('names the controller, the APDP authorisation, and is dated 2 December 2026', () => {
         renderPage(<PublicPrivacy />, '/confidentialite');
         const page = screen.getByRole('article');
         expect(page).toHaveTextContent('Madame Adèle AGONGNON');
         expect(page).toHaveTextContent('RCCM RB/PNO/25/A/113290');
         expect(page).toHaveTextContent(APDP);
         expect(page).toHaveTextContent('Loi n° 2017-20 du 20 avril 2018');
-        expect(page).toHaveTextContent('Dernière mise à jour : 23 novembre 2026');
+        expect(page).toHaveTextContent('Dernière mise à jour : 2 décembre 2026');
     });
 
     it('version 2026-12: security signals, session recordings with remote help on request, e-mail checks', () => {
@@ -65,6 +78,11 @@ describe('privacy policy (/confidentialite)', () => {
 });
 
 describe('legal notice (/mentions-legales)', () => {
+    it('gives the Cameroon and the Benin contact addresses', () => {
+        renderPage(<PublicLegal />, '/mentions-legales');
+        expectBothContactAddresses(screen.getByRole('article'));
+    });
+
     it('falls back to the /conditions page when no CGU PDF is uploaded', async () => {
         api.getAppSettings.mockResolvedValue(ok({}));
         renderPage(<PublicLegal />, '/mentions-legales');

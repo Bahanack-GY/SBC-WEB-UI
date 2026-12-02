@@ -4,10 +4,11 @@ import TermsLink from '../components/common/TermsLink';
 import { APDP_DELIBERATION } from '../utils/privacy';
 
 const EMAIL = 'reseautage.sbc@gmail.com';
+const EMAIL_BENIN = 'sniperbusinesscenter.benin@gmail.com';
 
 export default function PublicLegal() {
   return (
-    <LegalPage title="Mentions légales" updated="Dernière mise à jour : Novembre 2026">
+    <LegalPage title="Mentions légales" updated="Dernière mise à jour : Décembre 2026">
       <H>1. Éditeur du site</H>
       <p>
         Le site <strong>sniperbuisnesscenter.com</strong> et l'application Sniper Business Center (SBC) sont
@@ -25,9 +26,15 @@ export default function PublicLegal() {
         </li>
       </ul>
       <p>
-        Adresse de contact : BP 6877, rue Sylvanie, Douala, Cameroun.<br />
+        Adresse de contact – Cameroun : BP 6877, rue Sylvanie, Douala, Cameroun.<br />
         Email : <a href={`mailto:${EMAIL}`}>{EMAIL}</a><br />
         Téléphone : +237 6 82 90 35 35
+      </p>
+      <p>
+        Adresse de contact – Bénin :<br />
+        Siège : Porto-Novo, République du Bénin.<br />
+        Email : <a href={`mailto:${EMAIL_BENIN}`}>{EMAIL_BENIN}</a><br />
+        Téléphone : +229 01 99 11 37 70
       </p>
 
       <H>2. Directeur de la publication</H>
