@@ -137,6 +137,8 @@ export type CheckResult = {
     result: 'confirmed' | 'pending' | 'not_found' | 'failed' | 'provider_unavailable' | 'not_finished' | 'unknown_reference';
     /** not_finished only: the member can still say money left the account, which opens a request. */
     canReportDebit?: boolean;
+    /** confirmed only: the operator has the money but the pack did not follow; an agent finishes it (request open). */
+    needsAgent?: boolean;
     ticketId?: string;
     ticket?: { _id?: string; id?: string };
     checkedAt?: string;
