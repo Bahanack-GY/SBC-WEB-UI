@@ -81,6 +81,16 @@ describe('Activation check', () => {
         expect(screen.getByRole('link', { name: 'Voir ma demande' })).toHaveAttribute('href', '/aide/demandes/t7');
     });
 
+    it('confirmé mais pas activé: says an agent finishes it and links the request', async () => {
+        api.supportActivationCheck.mockResolvedValue(ok({ result: 'confirmed', needsAgent: true, ticketId: 't5' }));
+        const status = await checkPayin();
+        expect(status).toHaveTextContent('Paiement confirmé, activation à terminer');
+        expect(status).toHaveTextContent('Un agent va terminer l’activation');
+        expect(status).not.toHaveTextContent('votre compte s’active');
+        expect(screen.queryByRole('link', { name: 'Aller à l’accueil' })).not.toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Voir ma demande' })).toHaveAttribute('href', '/aide/demandes/t5');
+    });
+
     it('échoué: offers to pay again', async () => {
         api.supportActivationCheck.mockResolvedValue(ok({ result: 'failed' }));
         const status = await checkPayin();

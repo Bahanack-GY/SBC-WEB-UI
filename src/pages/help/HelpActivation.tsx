@@ -187,17 +187,21 @@ function OutcomeCard({ outcome, onReportDebit, reporting }: { outcome: Outcome; 
     // A never-finished payment the member says was debited anyway: a request is open.
     const reportable = r.result === 'not_finished' || r.result === 'unknown_reference';
     const reported = reportable && !!ticketId;
+    // Confirmed by the operator, but the account did not follow: an agent finishes the activation.
+    const needsAgent = r.result === 'confirmed' && r.needsAgent === true;
     const view = reported
         ? { ...RESULT.not_finished, title: 'Demande envoyée', text: 'Merci. Un agent va vérifier auprès de l’opérateur et vous répond dans « Mes demandes ».', tone: 'info' as Tone }
-        : RESULT[r.result] ?? RESULT.pending;
-    const hasTicket = r.result === 'not_found' || r.result === 'provider_unavailable' || reported;
+        : needsAgent
+            ? { ...RESULT.confirmed, title: 'Paiement confirmé, activation à terminer', text: 'L’opérateur confirme votre paiement, mais votre compte n’a pas pu être activé automatiquement. Un agent va terminer l’activation : suivez sa réponse dans « Mes demandes ».', tone: 'info' as Tone }
+            : RESULT[r.result] ?? RESULT.pending;
+    const hasTicket = r.result === 'not_found' || r.result === 'provider_unavailable' || reported || needsAgent;
     return (
         <div role="status" className={cn('rounded-tile p-3 space-y-2', toneClass(view.tone))}>
             <p className="flex items-center gap-2 font-semibold">
                 <HugeiconsIcon icon={view.icon} size={20} /> {view.title}
             </p>
             <p className="text-sm text-ink-2">{view.text}</p>
-            {r.result === 'confirmed' && <Link to="/" className={primaryBtn}>Aller à l’accueil</Link>}
+            {r.result === 'confirmed' && !needsAgent && <Link to="/" className={primaryBtn}>Aller à l’accueil</Link>}
             {r.result === 'failed' && (
                 <div className="flex flex-col gap-2">
                     <Link to="/abonnement" className={primaryBtn}>Payer de nouveau</Link>
