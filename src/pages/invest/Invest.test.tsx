@@ -50,6 +50,16 @@ const openBuy = async (user: ReturnType<typeof userEvent.setup>) => {
 };
 
 describe('SBC Invest, the member app', () => {
+  it('a member without the authenticator app is offered its setup at once, not a code to type', async () => {
+    api.getAuthenticatorStatus.mockResolvedValue(ok({ enabled: false }));
+    const user = userEvent.setup();
+    const dialog = await openBuy(user);
+    await user.click(await within(dialog).findByRole('radio', { name: /Mon solde SBC/ }));
+    expect(await within(dialog).findByRole('button', { name: 'Configurer maintenant' })).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText(/Code de l’application/)).not.toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
   it('home: figures, accounts and the warning that revenue is not guaranteed', async () => {
     renderPage(<InvestHome />);
     expect(await screen.findByTestId('invest-wallet')).toHaveTextContent(/12\s000 F/);
