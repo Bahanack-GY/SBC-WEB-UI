@@ -1,5 +1,5 @@
 import { useParams } from 'react-router-dom';
-import { day, money, parts, plural, statementTitle } from '../../components/invest/format';
+import { day, period, money, parts, plural, statementTitle } from '../../components/invest/format';
 import { card, Failed, InvestPage, Line, Loading } from '../../components/invest/ui';
 import { useInvestStatement } from '../../hooks/useInvest';
 
@@ -19,7 +19,7 @@ export default function InvestStatement() {
           </section>
           <section className={card} aria-labelledby="st-account">
             <h2 id="st-account" className="font-bold text-ink mb-1">Le compte</h2>
-            <p className="text-xs text-ink-3">Commissions arrivées du {day(s.from)} au {day(s.to)}</p>
+            <p className="text-xs text-ink-3">Commissions arrivées {period(s.from, s.to)}</p>
             <dl className="divide-y divide-border">
               <Line label={`Commissions (${s.account.commissionCount.toLocaleString('fr-FR')})`} value={money(s.account.commissions)} />
               {s.account.reversals > 0 && <Line label="Commissions reprises" value={`− ${money(s.account.reversals)}`} />}

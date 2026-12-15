@@ -5,13 +5,15 @@ export { plural };
 export const money = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} F`;
 export const parts = (n: number) => plural(n, 'part', 'parts');
 export const day = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+/** « du 1 nov. 2026 au 30 nov. 2026 », « le 15 déc. 2026 » when it starts and ends the same day. */
+export const period = (from: string | null | undefined, to: string | null | undefined) => (day(from) === day(to) ? `le ${day(to)}` : `du ${day(from)} au ${day(to)}`);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const monthOf = (key: string) => {
   const [y, m] = key.split('-').map(Number);
   return cap(new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }));
 };
 export const statementTitle = (s: Pick<InvestStatement, 'kind' | 'monthKey' | 'from' | 'to'>) =>
-  s.kind === 'final' ? 'Dernier partage' : s.kind === 'monthly' && s.monthKey ? monthOf(s.monthKey) : `Du ${day(s.from)} au ${day(s.to)}`;
+  s.kind === 'final' ? 'Dernier partage' : s.kind === 'monthly' && s.monthKey ? monthOf(s.monthKey) : cap(period(s.from, s.to));
 
 export const ACCOUNT_STATUS: Record<InvestAccountStatus, { label: string; tone: string }> = {
   selling: { label: 'En vente', tone: 'bg-success-soft text-success' },

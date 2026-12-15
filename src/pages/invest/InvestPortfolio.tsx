@@ -191,7 +191,7 @@ export default function InvestPortfolio() {
 
         <div role="tablist" aria-label="Mes parts" className="grid grid-cols-4 gap-1 bg-surface-2 rounded-card p-1">
           {TABS.map((t) => (
-            <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setParams({ onglet: t.key }, { replace: true })}
+            <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => { setParams({ onglet: t.key }, { replace: true }); void summary.refetch(); }}
               className={cn('h-10 min-w-0 rounded-tile text-[13px] font-semibold', tab === t.key ? 'bg-surface text-primary border border-border' : 'text-ink-2')}>
               {t.label}
             </button>
