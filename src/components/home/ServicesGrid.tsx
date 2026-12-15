@@ -1,8 +1,9 @@
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { Mail01Icon, ArrowRight01Icon, Ticket01Icon } from '@hugeicons/core-free-icons';
+import { Mail01Icon, ArrowRight01Icon, ChartIncreaseIcon, Ticket01Icon } from '@hugeicons/core-free-icons';
 import { cn } from '../../lib/utils';
+import { useInvestAccess } from '../../hooks/useInvest';
 import { useLoveStatus, loveWindowLabel } from '../../hooks/useSbcLove';
 
 import formationImg from '../../assets/icon/Formation.png';
@@ -37,6 +38,7 @@ function ServicesGrid({
 }: Props) {
   const navigate = useNavigate();
   const { data: loveStatus } = useLoveStatus();
+  const invest = useInvestAccess();
 
   const tiles: Tile[] = [
     {
@@ -68,6 +70,14 @@ function ServicesGrid({
       onClick: () => navigate('/contacts'),
     },
   ];
+
+  if (invest) {
+    tiles.push({
+      key: 'invest', label: 'SBC Invest', subtitle: 'Parts de comptes SBC',
+      icon: ChartIncreaseIcon, tint: 'bg-success-soft text-success',
+      onClick: () => navigate('/invest'),
+    });
+  }
 
   // SBC Love display rules (spec §2, §14):
   //  - global kill-switch off  → the tile is not shown at all;

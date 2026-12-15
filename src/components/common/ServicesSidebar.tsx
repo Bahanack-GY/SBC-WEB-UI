@@ -7,10 +7,11 @@ import {
   FavouriteIcon, Mail01Icon, Wallet01Icon, UserGroupIcon,
   ChampionIcon, CreditCardIcon, Coins01Icon, Message01Icon, User02Icon,
   HandshakeIcon, ArrowRight01Icon, StatusIcon, Ticket01Icon, BookOpen01Icon,
-  CustomerSupportIcon, Alert02Icon, BubbleChatIcon,
+  CustomerSupportIcon, Alert02Icon, BubbleChatIcon, ChartIncreaseIcon,
 } from '@hugeicons/core-free-icons';
 import { cn } from '../../lib/utils';
 import { InstallAppCard } from '../pwa/InstallAppCard';
+import { useInvestAccess } from '../../hooks/useInvest';
 import { useMyRequests } from '../../pages/help/useMyRequests';
 
 type Item = { label: string; to: string; icon: typeof Home01Icon; tint: string; badge?: number; badgeLabel?: string };
@@ -73,7 +74,11 @@ function ServicesSidebar({ open, onClose }: { open: boolean; onClose: () => void
   // « Mes demandes » appears once the member has written to the support, with the number
   // of requests waiting for their reply (like unread chats).
   const requests = useMyRequests(open);
-  const groups = requests.count === 0 ? GROUPS : GROUPS.map((g) => g.title !== 'Aide' ? g : {
+  const invest = useInvestAccess(open);
+  const base = !invest ? GROUPS : GROUPS.map((g) => g.title !== 'Gagner' ? g : {
+    ...g, items: [...g.items, { label: 'SBC Invest', to: '/invest', icon: ChartIncreaseIcon, tint: 'bg-success-soft text-success' }],
+  });
+  const groups = requests.count === 0 ? base : base.map((g) => g.title !== 'Aide' ? g : {
     ...g,
     items: [g.items[0], {
       label: 'Mes demandes', to: '/aide/demandes', icon: BubbleChatIcon, tint: 'bg-success-soft text-success',
