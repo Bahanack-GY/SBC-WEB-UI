@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { ArrowRight01Icon, ChartIncreaseIcon, Exchange01Icon, PieChartIcon } from '@hugeicons/core-free-icons';
 import { useInvestAccounts, useInvestSummary } from '../../hooks/useInvest';
-import { ACCOUNT_STATUS, money, parts } from '../../components/invest/format';
+import { ACCOUNT_STATUS, money, parts, plural } from '../../components/invest/format';
 import { Badge, card, Empty, Failed, InvestPage, Loading } from '../../components/invest/ui';
 import { listContainer, listItem, sectionRise, sequence } from '../../utils/motion';
 import { cn } from '../../lib/utils';
@@ -25,8 +25,8 @@ function AccountCard({ a }: { a: InvestAccount }) {
             <div className="h-full rounded-pill bg-primary" style={{ width: `${sold}%` }} />
           </div>
           <p className="mt-1.5 text-xs text-ink-3">
-            {a.soldParts.toLocaleString('fr-FR')} parts vendues sur {a.totalParts.toLocaleString('fr-FR')}
-            {a.status === 'selling' && ` · ${a.availableParts > 0 ? `${a.availableParts.toLocaleString('fr-FR')} disponibles` : 'plus de part disponible'}`}
+            {plural(a.soldParts, 'part vendue', 'parts vendues')} sur {a.totalParts.toLocaleString('fr-FR')}
+            {a.status === 'selling' && ` · ${a.availableParts > 0 ? plural(a.availableParts, 'disponible', 'disponibles') : 'plus de part disponible'}`}
           </p>
         </div>
         <p className="flex items-center justify-between text-sm">
@@ -101,7 +101,7 @@ export default function InvestHome() {
                   </>
                 )}
         </section>
-        {s && <p className="text-xs text-ink-3">Vous détenez {parts(s.totals.parts)} dans {s.totals.accounts} compte{s.totals.accounts > 1 ? 's' : ''}.</p>}
+        {s && s.totals.parts > 0 && <p className="text-xs text-ink-3">Vous détenez {parts(s.totals.parts)} dans {s.totals.accounts} compte{s.totals.accounts > 1 ? 's' : ''}.</p>}
       </motion.div>
     </InvestPage>
   );
