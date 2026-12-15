@@ -13,6 +13,7 @@ import { fail, ok } from './test/api';
 
 const api = vi.hoisted(() => {
     const known: Record<string, ReturnType<typeof vi.fn>> = {
+        get: vi.fn(),
         getCurrentSubscription: vi.fn(),
         getAdsLaunchState: vi.fn(),
         getMyAdsCampaigns: vi.fn(),
@@ -62,12 +63,7 @@ vi.mock('./components/common/TourButton', () => ({ default: () => null }));
 import App from './App';
 import { _resetBanReports, reportAccountBanned } from './components/security/accountBanned';
 
-/**
- * Starts like the real app: the account is known one render before the auth
- * loading ends (AuthProvider sets the user, then loading). App drops the query
- * cache when the account changes; doing both at once would cancel the pages'
- * first queries, which never happens for real.
- */
+/** Starts like the real app: loading first, then the account and the end of the loading. */
 function renderApp(route: string) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const tree = () => (
@@ -91,10 +87,32 @@ beforeEach(() => {
     localStorage.clear();
     auth.isAuthenticated = true;
     auth.user = annonceur;
+    api.get.mockResolvedValue(ok(null));
     noPack();
     api.getAdsLaunchState.mockResolvedValue(ok({ launched: true, launchAt: null }));
     api.getMyAdsCampaigns.mockResolvedValue({ ...ok([]), body: { success: true, data: [], pagination: { total: 0 } } });
     api.getMyDiffuseurProfile.mockResolvedValue(fail(404, 'Not found'));
+});
+
+describe('a page opened directly', () => {
+    it('keeps its first queries when the account and the end of the loading arrive in one render', async () => {
+        auth.user = null;
+        auth.loading = true;
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const tree = () => (
+            <QueryClientProvider client={client}>
+                <MemoryRouter initialEntries={['/invest']}><App /></MemoryRouter>
+            </QueryClientProvider>
+        );
+        api.get.mockImplementation(async (path: string) => (path === '/invest/accounts'
+            ? ok({ salesOpen: true, holder: false, accounts: [] })
+            : ok({ wallet: 4200, mainBalance: 0, totals: { parts: 0, accounts: 0, invested: 0, received: 0 }, open: { sales: true, transfers: true, resale: false }, minTransfer: 100 })));
+        const view = render(tree());
+        auth.user = member;
+        auth.loading = false;
+        view.rerender(tree());
+        expect(await screen.findByTestId('invest-wallet')).toHaveTextContent(/4.200/);
+    });
 });
 
 describe('advertiser pages without a pack', () => {

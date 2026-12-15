@@ -30,7 +30,7 @@ import Formations from './pages/Formations'
 import InstallPrompt from './components/pwa/InstallPrompt'
 import Header from './components/common/Header'
 import { AffiliationProvider, useAffiliation } from './contexts/AffiliationContext'
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { installGlobalTapFeedback } from './utils/feedback'
 import VerifyOtp from './pages/VerifyOtp'
 import ResetPassword from './pages/ResetPassword'
@@ -184,12 +184,16 @@ function AppContent() {
   // briefly skip the paywall on a shared device.
   // Mongoose objects use _id; some endpoints add an `id` virtual, some don't.
   // Cover both so the effect actually fires on login/logout.
+  // A LAYOUT effect: on a page opened directly (or refreshed), AuthProvider's user and the end of
+  // its loading land in one render, so the page mounts in this same commit. Layout effects run
+  // before any query subscribes; a plain effect ran after, cancelling the page's first queries
+  // without an error (endless loading).
   const authUserId =
     (authUser as { id?: string; _id?: string } | null)?.id ??
     (authUser as { id?: string; _id?: string } | null)?._id ??
     null;
   const lastUserIdRef = useRef<string | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (lastUserIdRef.current !== authUserId) {
       queryClient.clear();
       lastUserIdRef.current = authUserId;
