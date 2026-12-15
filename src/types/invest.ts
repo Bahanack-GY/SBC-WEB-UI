@@ -30,7 +30,12 @@ export interface InvestAccount {
   infoSheetVersion: number | null;
   openedAt: string | null;
   endsAt: string | null;
+  /** Closed by SBC before its term. */
+  endedEarly?: boolean;
 }
+
+/** Early closure: what the member is given back, on their SBC balance. `amount` is null until SBC approves it. */
+export interface InvestCloseRefund { status: 'waiting' | 'paid' | 'none'; amount: number | null; paidAt: string | null }
 
 export interface InvestInfoSheet { version: number; text: string; updatedAt: string }
 /** One paid sharing. `perPart` can have decimals. */
@@ -40,7 +45,7 @@ export interface InvestAccountPage {
   salesOpen: boolean;
   account: InvestAccount & { infoSheet: InvestInfoSheet | null };
   history: InvestHistoryRow[];
-  mine: { parts: number; reservedParts: number; listedParts: number; received: number; canStillBuy: number };
+  mine: { parts: number; reservedParts: number; listedParts: number; received: number; canStillBuy: number; closeRefund?: InvestCloseRefund | null };
 }
 
 export interface InvestPurchase {
@@ -70,6 +75,7 @@ export interface InvestHolding {
   received: number;
   firstPaidAt: string | null;
   endsAt: string | null;
+  closeRefund?: InvestCloseRefund | null;
 }
 
 export interface InvestMovement {

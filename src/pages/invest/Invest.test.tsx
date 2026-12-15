@@ -60,6 +60,23 @@ describe('SBC Invest, the member app', () => {
     expect(api.post).not.toHaveBeenCalled();
   });
 
+  it('an account closed early: says so, and what was given back', async () => {
+    const closed = (closeRefund: unknown) => ({ ...page, account: { ...page.account, status: 'closed', availableParts: 0, endsAt: '2026-12-15T12:00:00Z', endedEarly: true }, mine: { ...page.mine, canStillBuy: 0, closeRefund } });
+    const show = () => renderPage(<Routes><Route path="/invest/comptes/:id" element={<InvestAccount />} /></Routes>, '/invest/comptes/a1');
+    routes['/invest/accounts/a1'] = closed({ status: 'paid', amount: 9550, paidAt: '2026-12-15T13:00:00Z' });
+    const first = show();
+    expect(await screen.findByText(/fermé ce compte avant la fin prévue le 15 déc\. 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/9\s550 F/)).toBeInTheDocument();
+    expect(screen.getByText(/L’argent est sur votre solde SBC depuis le 15 déc\. 2026/)).toBeInTheDocument();
+    expect(screen.getByText('12 mois prévus')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Acheter des parts' })).not.toBeInTheDocument();
+    first.unmount();
+    routes['/invest/accounts/a1'] = closed({ status: 'waiting', amount: null, paidAt: null });
+    show();
+    expect(await screen.findByText('En cours')).toBeInTheDocument();
+    expect(screen.getByText(/Il arrivera sur votre solde SBC/)).toBeInTheDocument();
+  });
+
   it('home: figures, accounts and the warning that revenue is not guaranteed', async () => {
     renderPage(<InvestHome />);
     expect(await screen.findByTestId('invest-wallet')).toHaveTextContent(/12\s000 F/);

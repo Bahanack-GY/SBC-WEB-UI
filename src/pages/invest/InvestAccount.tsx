@@ -2,12 +2,12 @@ import { useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { motion } from 'motion/react';
 import BuyPartsSheet from '../../components/invest/BuyPartsSheet';
-import { ACCOUNT_STATUS, day, money, parts } from '../../components/invest/format';
+import { ACCOUNT_STATUS, day, money, parts, refundLabel } from '../../components/invest/format';
 import { Badge, card, Failed, InvestPage, Line, Loading, primaryBtn } from '../../components/invest/ui';
 import { useInvestAccount, useInvestSummary } from '../../hooks/useInvest';
 import { sectionRise, sequence } from '../../utils/motion';
 import { cn } from '../../lib/utils';
-import type { InvestAccountPage, InvestHistoryRow } from '../../types/invest';
+import type { InvestAccountPage, InvestCloseRefund, InvestHistoryRow } from '../../types/invest';
 
 /** What one part received at each sharing, oldest first: a bar and its figure. */
 function History({ rows }: { rows: InvestHistoryRow[] }) {
@@ -34,12 +34,23 @@ function History({ rows }: { rows: InvestHistoryRow[] }) {
 const whyNot = (p: InvestAccountPage): string => {
   const { account: a, mine } = p;
   if (a.status === 'paused') return 'La vente est en pause.';
+  if (a.status === 'closing' || a.status === 'closed') {
+    const on = a.endsAt ? ` le ${day(a.endsAt)}` : '';
+    return a.endedEarly ? `SBC a fermé ce compte avant la fin prévue${on}. Il ne rapporte plus de revenus.` : `Ce compte est arrivé à sa fin${on}. Il ne rapporte plus de revenus.`;
+  }
   if (a.status !== 'selling') return 'La vente de ce compte est terminée.';
   if (!p.salesOpen) return 'Les achats ne sont pas ouverts pour le moment.';
   if (mine.reservedParts > 0) return 'Vous avez déjà un achat en attente pour ce compte.';
   if (a.availableParts < 1) return 'Il n’y a plus de part disponible.';
   if (mine.canStillBuy < 1) return 'Vous avez le maximum de parts autorisé par membre.';
   return '';
+};
+
+/** Early closure: each holder gets back the price of their parts minus the revenue received. */
+const refundNote = (r: InvestCloseRefund): string => {
+  if (r.status === 'none') return 'Vos revenus ont déjà couvert le prix de vos parts.';
+  const what = 'C’est le prix de vos parts, moins les revenus déjà reçus.';
+  return r.status === 'paid' ? `${what} L’argent est sur votre solde SBC${r.paidAt ? ` depuis le ${day(r.paidAt)}` : ''}.` : `${what} Il arrivera sur votre solde SBC.`;
 };
 
 /** One account: its figures, its information sheet, what it paid so far, and the purchase. */
@@ -74,7 +85,7 @@ export default function InvestAccount() {
             {a.status === 'selling' && <Line label="Disponibles" value={a.availableParts.toLocaleString('fr-FR')} />}
             <Line label="Maximum par membre" value={parts(a.maxPartsPerMember)} />
             <Line label="Part de SBC sur les commissions" value={`${a.sbcCutPct} %`} />
-            <Line label="Durée" value={a.endsAt ? `${a.durationMonths} mois, jusqu’au ${day(a.endsAt)}` : `${a.durationMonths} mois`} />
+            <Line label="Durée" value={a.endedEarly ? `${a.durationMonths} mois prévus` : a.endsAt ? `${a.durationMonths} mois, jusqu’au ${day(a.endsAt)}` : `${a.durationMonths} mois`} />
           </dl>
           {reason ? (
             <p className="text-sm text-ink-2 bg-surface-2 rounded-tile px-3 py-2.5">
@@ -90,7 +101,9 @@ export default function InvestAccount() {
               <Line label="Mes parts" value={parts(p.mine.parts)} strong />
               {p.mine.listedParts > 0 && <Line label="En revente" value={parts(p.mine.listedParts)} />}
               <Line label="Revenus reçus" value={money(p.mine.received)} />
+              {p.mine.closeRefund && <Line label="Remboursement" value={refundLabel(p.mine.closeRefund)} />}
             </dl>
+            {p.mine.closeRefund && <p className="mt-2 text-sm text-ink-2">{refundNote(p.mine.closeRefund)}</p>}
           </motion.section>
         )}
 

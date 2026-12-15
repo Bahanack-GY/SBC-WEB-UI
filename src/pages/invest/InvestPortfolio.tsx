@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import TransferSheet from '../../components/invest/TransferSheet';
-import { ACCOUNT_STATUS, day, METHOD, money, parts, PURCHASE_STATUS, statementTitle } from '../../components/invest/format';
+import { ACCOUNT_STATUS, day, METHOD, money, parts, PURCHASE_STATUS, refundLabel, statementTitle } from '../../components/invest/format';
 import { Badge, card, Empty, ErrorNote, Failed, InvestPage, Line, Loading, MoreButton, softBtn } from '../../components/invest/ui';
 import { dateTime } from '../../components/impact/stages';
 import { useInvestHoldings, useInvestRefresh, useInvestSummary, useMovements, useMyPurchases, useStatements } from '../../hooks/useInvest';
@@ -37,6 +37,7 @@ function Holdings() {
               {h.listedParts > 0 && <Line label="En revente" value={parts(h.listedParts)} />}
               <Line label="Investi" value={money(h.invested)} />
               <Line label="Revenus reçus" value={money(h.received)} />
+              {h.closeRefund && <Line label="Remboursement" value={refundLabel(h.closeRefund)} />}
               {h.endsAt && <Line label="Fin du compte" value={day(h.endsAt)} />}
             </dl>
           </Link>

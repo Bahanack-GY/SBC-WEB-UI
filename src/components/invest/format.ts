@@ -1,5 +1,5 @@
 import { plural } from '../impact/stages';
-import type { InvestAccountStatus, InvestPayMethod, InvestPurchaseStatus, InvestStatement } from '../../types/invest';
+import type { InvestAccountStatus, InvestCloseRefund, InvestPayMethod, InvestPurchaseStatus, InvestStatement } from '../../types/invest';
 
 export { plural };
 export const money = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} F`;
@@ -30,6 +30,9 @@ export const PURCHASE_STATUS: Record<InvestPurchaseStatus, { label: string; tone
   expired: { label: 'Expiré', tone: 'bg-surface-2 text-ink-2' },
   refunded: { label: 'Remboursé', tone: 'bg-primary-soft text-primary' },
 };
+/** Refund after an early closure, in a few words. */
+export const refundLabel = (r: InvestCloseRefund): string =>
+  r.status === 'none' ? 'Rien à rembourser' : r.status === 'paid' ? money(r.amount ?? 0) : 'En cours';
 export const METHOD: Record<InvestPayMethod, string> = {
   balance: 'Solde SBC', mobile_money: 'Mobile Money', invest_wallet: 'Portefeuille Invest',
 };
