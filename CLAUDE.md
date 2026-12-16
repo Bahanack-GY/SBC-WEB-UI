@@ -120,9 +120,9 @@ The codebase includes `ApiTestComponent` and `LoginDebugComponent` for API endpo
 - Test files are excluded in `tsconfig.app.json` so `tsc -b` doesn't type-check them against
   the app config.
 - Rendering the whole `App` (`src/App.test.tsx`): App clears the query cache when the user
-  changes, so a mocked `useAuth` that has the user *and* `loading: false` on the first render
-  cancels the pages' first queries (blank page). Render with `loading: true`, then rerender
-  with `false`, as AuthProvider does. Mock `AuthContext` whole, not with `importOriginal`:
+  changes, in a LAYOUT effect. Never make it a plain effect: a page opened directly mounts in the
+  same commit as the user, and its first queries were cancelled (endless loading, 2026-12-15).
+  Mock `AuthContext` whole, not with `importOriginal`:
   it and `useAdsRoles` import each other.
 
 ### Email verified after payment, not at sign-up (2026-11-23)

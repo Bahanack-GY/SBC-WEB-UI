@@ -16,7 +16,9 @@ function BackButton({ onClick }: BackButtonProps) {
 
     return (
         <div>
-            <button 
+            <button
+                type="button"
+                aria-label="Page précédente"
                 onClick={handleClick} 
                 className="bg-[#94B027] p-2 rounded-xl text-white"
             >

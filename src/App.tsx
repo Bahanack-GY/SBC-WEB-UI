@@ -30,7 +30,7 @@ import Formations from './pages/Formations'
 import InstallPrompt from './components/pwa/InstallPrompt'
 import Header from './components/common/Header'
 import { AffiliationProvider, useAffiliation } from './contexts/AffiliationContext'
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { installGlobalTapFeedback } from './utils/feedback'
 import VerifyOtp from './pages/VerifyOtp'
 import ResetPassword from './pages/ResetPassword'
@@ -67,6 +67,11 @@ import AdsNetworkDiffuseur from './pages/AdsNetworkDiffuseur'
 import AdsNetworkAnnonceurOnboarding from './pages/AdsNetworkAnnonceurOnboarding'
 import AdsNetworkAnnonceur from './pages/AdsNetworkAnnonceur'
 import AdsNetworkCampaignForm from './pages/AdsNetworkCampaignForm'
+import InvestHome from './pages/invest/InvestHome'
+import InvestAccount from './pages/invest/InvestAccount'
+import InvestPortfolio from './pages/invest/InvestPortfolio'
+import InvestStatement from './pages/invest/InvestStatement'
+import InvestMarket from './pages/invest/InvestMarket'
 import { RequireAuth, RequireSubscription, useSubscriptionStatus } from './components/common/RouteGuards'
 import { ANNONCEUR_HOME, isAnnonceurAccount } from './utils/annonceur'
 import SbcLove from './pages/SbcLove'
@@ -179,12 +184,16 @@ function AppContent() {
   // briefly skip the paywall on a shared device.
   // Mongoose objects use _id; some endpoints add an `id` virtual, some don't.
   // Cover both so the effect actually fires on login/logout.
+  // A LAYOUT effect: on a page opened directly (or refreshed), AuthProvider's user and the end of
+  // its loading land in one render, so the page mounts in this same commit. Layout effects run
+  // before any query subscribes; a plain effect ran after, cancelling the page's first queries
+  // without an error (endless loading).
   const authUserId =
     (authUser as { id?: string; _id?: string } | null)?.id ??
     (authUser as { id?: string; _id?: string } | null)?._id ??
     null;
   const lastUserIdRef = useRef<string | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (lastUserIdRef.current !== authUserId) {
       queryClient.clear();
       lastUserIdRef.current = authUserId;
@@ -291,7 +300,11 @@ function AppContent() {
   // A juror from outside SBC (no pack) scores the final from /impact-challenge/jury: no member header there.
   const nonMemberOnJury = location.pathname === '/impact-challenge/jury' && isAuthenticated && !subscriptionLoading && !isSubscribed;
 
-  const showLogout = isAuthenticated && !subscriptionLoading && !isSubscribed && location.pathname !== '/signup' && !isSalesPage && !isAdsPage && !isHelpPage && !isShowcase;
+  // SBC Invest: any registered member can buy parts, a pack or not. Same rule again.
+  const isInvestPage = location.pathname === '/invest' || location.pathname.startsWith('/invest/');
+  const nonMemberOnInvest = isInvestPage && isAuthenticated && !subscriptionLoading && !isSubscribed;
+
+  const showLogout = isAuthenticated && !subscriptionLoading && !isSubscribed && location.pathname !== '/signup' && !isSalesPage && !isAdsPage && !isHelpPage && !isInvestPage && !isShowcase;
 
   // Check if we're in a chat conversation (has conversation query param)
   const isInChatConversation = location.pathname === '/chat' && new URLSearchParams(location.search).has('conversation');
@@ -307,9 +320,9 @@ function AppContent() {
   ];
   // A support request is a chat (WhatsApp-like): it owns the whole screen too.
   const isInSupportChat = (/^\/aide\/demandes\/[^/]+$/.test(location.pathname) && location.pathname !== '/aide/demandes/nouvelle') || location.pathname.startsWith('/signaler-un-probleme/suivi/');
-  const hideHeader = HEADERLESS.includes(location.pathname) || location.pathname.startsWith('/signaler-un-probleme/') || isSalesPage || isInChatConversation || isInSupportChat || nonMemberOnAds || nonMemberOnHelp || nonMemberOnJury || (isShowcase && (!isAuthenticated || (!subscriptionLoading && !isSubscribed)));
+  const hideHeader = HEADERLESS.includes(location.pathname) || location.pathname.startsWith('/signaler-un-probleme/') || isSalesPage || isInChatConversation || isInSupportChat || nonMemberOnAds || nonMemberOnHelp || nonMemberOnInvest || nonMemberOnJury || (isShowcase && (!isAuthenticated || (!subscriptionLoading && !isSubscribed)));
 
-  const hideNav = location.pathname === '/filleuls' || location.pathname === '/abonnement' || location.pathname === '/single-product' || location.pathname === '/profile' || location.pathname === '/contacts' || location.pathname === '/otp' || location.pathname === '/transaction-confirmation' || location.pathname === '/splash-screen' || location.pathname === '/connexion' || location.pathname === '/signup' || location.pathname === '/signup/formulaire' || location.pathname === '/forgot-password' || location.pathname === '/change-password' || location.pathname === '/modifier-le-profil' || location.pathname === '/ajouter-produit' || location.pathname === '/mes-produits' || location.pathname.startsWith('/modifier-produit/') || location.pathname === '/verify-otp' || location.pathname === '/reset-password' || location.pathname === '/reset-password-otp' || location.pathname === '/verify-email-otp' || location.pathname === '/modifier-email' || location.pathname === '/change-email' || location.pathname === '/change-phone' || location.pathname === '/numeros-supplementaires' || location.pathname === '/changer-mot-de-passe' || location.pathname === '/withdrawal-otp-verification' || location.pathname.startsWith('/relance') || location.pathname.startsWith('/notifications') || location.pathname === '/activation-balance' || location.pathname === '/complete-profile' || location.pathname === '/a-propos' || location.pathname === '/conditions' || location.pathname === '/confidentialite' || location.pathname === '/mentions-legales' || location.pathname === '/mes-donnees' || location.pathname === ACCOUNT_BANNED_PATH || location.pathname.startsWith('/signaler-un-probleme') || location.pathname === '/sso/authorize' || location.pathname.startsWith('/ads-network') || location.pathname.startsWith('/impact-challenge') || isShowcase || isHelpPage || location.pathname.startsWith('/events/organizer/') && location.pathname.endsWith('/scanner') || isSalesPage || isInChatConversation || /^\/events\/organizer\/[^/]+\/animation\/(defis|recompenses)\//.test(location.pathname) || (location.pathname.startsWith('/events/') && location.pathname.endsWith('/live'));
+  const hideNav = location.pathname === '/filleuls' || location.pathname === '/abonnement' || location.pathname === '/single-product' || location.pathname === '/profile' || location.pathname === '/contacts' || location.pathname === '/otp' || location.pathname === '/transaction-confirmation' || location.pathname === '/splash-screen' || location.pathname === '/connexion' || location.pathname === '/signup' || location.pathname === '/signup/formulaire' || location.pathname === '/forgot-password' || location.pathname === '/change-password' || location.pathname === '/modifier-le-profil' || location.pathname === '/ajouter-produit' || location.pathname === '/mes-produits' || location.pathname.startsWith('/modifier-produit/') || location.pathname === '/verify-otp' || location.pathname === '/reset-password' || location.pathname === '/reset-password-otp' || location.pathname === '/verify-email-otp' || location.pathname === '/modifier-email' || location.pathname === '/change-email' || location.pathname === '/change-phone' || location.pathname === '/numeros-supplementaires' || location.pathname === '/changer-mot-de-passe' || location.pathname === '/withdrawal-otp-verification' || location.pathname.startsWith('/relance') || location.pathname.startsWith('/notifications') || location.pathname === '/activation-balance' || location.pathname === '/complete-profile' || location.pathname === '/a-propos' || location.pathname === '/conditions' || location.pathname === '/confidentialite' || location.pathname === '/mentions-legales' || location.pathname === '/mes-donnees' || location.pathname === ACCOUNT_BANNED_PATH || location.pathname.startsWith('/signaler-un-probleme') || location.pathname === '/sso/authorize' || location.pathname.startsWith('/ads-network') || location.pathname.startsWith('/impact-challenge') || isShowcase || isHelpPage || isInvestPage || location.pathname.startsWith('/events/organizer/') && location.pathname.endsWith('/scanner') || isSalesPage || isInChatConversation || /^\/events\/organizer\/[^/]+\/animation\/(defis|recompenses)\//.test(location.pathname) || (location.pathname.startsWith('/events/') && location.pathname.endsWith('/live'));
   // The nav is a fixed pill ~68px tall at bottom-3, so the space it covers must
   // be reserved by whatever scrolls underneath. Done here rather than per page:
   // the nav is rendered globally, so every page showing it needs the padding,
@@ -399,6 +412,13 @@ function AppContent() {
           <Route path="/aide/demandes" element={<HelpTickets />} />
           <Route path="/aide/demandes/nouvelle" element={<HelpNewTicket />} />
           <Route path="/aide/demandes/:id" element={<HelpTicket />} />
+          {/* SBC Invest: parts of SBC accounts. Open to every registered member, a pack or
+              not; the server decides who may buy. The notifications open /invest/portefeuille. */}
+          <Route path="/invest" element={<InvestHome />} />
+          <Route path="/invest/comptes/:id" element={<InvestAccount />} />
+          <Route path="/invest/portefeuille" element={<InvestPortfolio />} />
+          <Route path="/invest/releves/:id" element={<InvestStatement />} />
+          <Route path="/invest/revente" element={<InvestMarket />} />
           {/* SBC Impact Challenge jury (Phase 3): a login, not a pack — jurors can be outside
               personalities with an SBC account. The jurors' notifications open it. */}
           <Route path="/impact-challenge/jury" element={<ImpactJury />} />
