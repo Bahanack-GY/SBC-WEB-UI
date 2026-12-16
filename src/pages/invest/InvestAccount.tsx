@@ -117,7 +117,7 @@ export default function InvestAccount() {
           </div>
           <dl className="grid grid-cols-2 gap-4">
             <Figure label="Maximum par membre" value={parts(a.maxPartsPerMember)} />
-            <Figure label="Commissions gardées par SBC" value={`${a.sbcCutPct} %`} />
+            <Figure label="Commissions réinvesties" value={`${a.sbcCutPct} %`} />
             <Figure label="Durée" value={a.endedEarly ? `${a.durationMonths} mois prévus` : `${a.durationMonths} mois`} />
             {a.endsAt && <Figure label={a.endedEarly ? 'Fermé le' : 'Fin des revenus'} value={day(a.endsAt)} />}
           </dl>
