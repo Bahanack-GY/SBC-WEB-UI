@@ -2,7 +2,7 @@ import { sbcApiService } from './SBCApiService';
 import type { ApiResponse } from './ApiResponse';
 import type {
   InvestAccount, InvestAccountPage, InvestHolding, InvestListing, InvestMovement, InvestMyListings, InvestPayMethod,
-  InvestPurchase, InvestStatement, InvestStatementDetail, InvestSummary, InvestTrade,
+  InvestPurchase, InvestRevenue, InvestRevenuePeriod, InvestStatement, InvestStatementDetail, InvestSummary, InvestTrade,
 } from '../types/invest';
 
 /** SBC Invest (invest-service, /api/invest). Every call returns the data or throws an InvestError. */
@@ -42,6 +42,10 @@ export const investApi = {
   account: (accountId: string) => get<InvestAccountPage>(`/accounts/${id(accountId)}`),
   buy: (accountId: string, body: { parts: number; method: InvestPayMethod; infoSheetVersion: number; idempotencyKey: string; authCode?: string }) =>
     post<{ purchase: InvestPurchase; sessionId: string | null }>(`/accounts/${id(accountId)}/purchases`, body),
+  /** One part of an account. */
+  partRevenue: (accountId: string, period: InvestRevenuePeriod) => get<InvestRevenue>(`/accounts/${id(accountId)}/revenue`, { period }),
+  /** The member's own parts, everywhere or in one account. */
+  myRevenue: (period: InvestRevenuePeriod, accountId?: string) => get<InvestRevenue>('/me/revenue', { period, accountId }),
   holdings: () => get<InvestHolding[]>('/me/holdings'),
   purchases: (before?: string) => get<{ purchases: InvestPurchase[]; next: string | null }>('/me/purchases', { before }),
   purchase: (purchaseId: string) => get<InvestPurchase>(`/me/purchases/${id(purchaseId)}`),

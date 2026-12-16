@@ -11,6 +11,9 @@ vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => auth }));
 const nav = vi.hoisted(() => ({ redirectTo: vi.fn() }));
 vi.mock('../../utils/redirect', () => nav);
 
+// jsdom has none, and recharts needs one.
+vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+
 import InvestHome from './InvestHome';
 import InvestAccount from './InvestAccount';
 import InvestPortfolio from './InvestPortfolio';
@@ -223,5 +226,55 @@ describe('SBC Invest, the member app', () => {
     api.post.mockResolvedValueOnce(ok({ ...listing, mine: true }));
     await user.click(within(dialog).getByRole('button', { name: /Mettre 1 part en vente/ }));
     await waitFor(() => expect(api.post).toHaveBeenLastCalledWith('/invest/me/listings', { body: expect.objectContaining({ accountId: 'a1', parts: 1, pricePerPart: 3000 }) }));
+  });
+
+  const revenue = (o: object = {}) => ({
+    period: '3m', step: 'week', from: '2026-09-17T00:00:00Z', to: '2026-12-16T00:00:00Z', total: 450.4, previous: 300, waiting: 62.7,
+    points: [{ at: '2026-12-01T00:00:00Z', amount: 300, total: 300 }, { at: '2026-12-08T00:00:00Z', amount: 150.4, total: 450.4 }], ...o,
+  });
+
+  it('revenue graph: whole francs, the change, what waits for the next sharing, and the period picked', async () => {
+    const user = userEvent.setup();
+    routes['/invest/me/revenue'] = revenue();
+    renderPage(<InvestHome />);
+    const card = (await screen.findByRole('heading', { name: 'Mes revenus' })).closest('section')!;
+    expect(await within(card).findByTestId('revenue-total')).toHaveTextContent(/^450 F$/);
+    expect(within(card).getByText(/50 %/)).toBeInTheDocument();
+    expect(within(card).getByText(/attendent le prochain partage/)).toHaveTextContent(/Environ 62 F/);
+    expect(api.get).toHaveBeenCalledWith('/invest/me/revenue', expect.objectContaining({ queryParameters: { period: '3m', accountId: undefined } }));
+    routes['/invest/me/revenue'] = revenue({ period: '1m', step: 'day', total: 0, previous: null, waiting: 0, points: [{ at: '2026-12-16T00:00:00Z', amount: 0, total: 0 }] });
+    await user.click(within(card).getByRole('button', { name: '30 derniers jours' }));
+    expect(await within(card).findByText('Aucun revenu sur cette période.')).toBeInTheDocument();
+    expect(within(card).queryByText(/attendent le prochain partage/)).not.toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/invest/me/revenue', expect.objectContaining({ queryParameters: { period: '1m', accountId: undefined } }));
+  });
+
+  it('account graph: the holder’s parts, or one part; a newcomer sees one part and the rule on late purchases', async () => {
+    const user = userEvent.setup();
+    const show = () => renderPage(<Routes><Route path="/invest/comptes/:id" element={<InvestAccount />} /></Routes>, '/invest/comptes/a1');
+    routes['/invest/me/revenue'] = revenue();
+    routes['/invest/accounts/a1/revenue'] = revenue({ total: 90.08 });
+    const first = show();
+    expect(await screen.findByTestId('revenue-total')).toHaveTextContent(/^450 F$/);
+    await user.click(screen.getByRole('button', { name: 'Une part' }));
+    await waitFor(() => expect(screen.getByTestId('revenue-total')).toHaveTextContent(/^90,08 F$/));
+    first.unmount();
+    routes['/invest/accounts/a1'] = { ...page, mine: { ...page.mine, parts: 0, received: 0 } };
+    show();
+    expect(await screen.findByRole('heading', { name: 'Revenus d’une part' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Mes parts' })).not.toBeInTheDocument();
+    expect(screen.getByText(/rapportent à partir de votre achat/)).toBeInTheDocument();
+  });
+
+  it('home of a member without parts: how it works, no empty graph', async () => {
+    routes['/invest/me/summary'] = { ...summary, wallet: 0, totals: { parts: 0, accounts: 0, invested: 0, received: 0 } };
+    renderPage(<InvestHome />);
+    expect(await screen.findByRole('heading', { name: 'Comment ça marche ?' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Mes revenus' })).not.toBeInTheDocument();
+  });
+
+  it('« Transférer » on the home opens the transfer at once', async () => {
+    renderPage(<InvestPortfolio />, '/invest/portefeuille?action=transfert');
+    expect(await screen.findByRole('dialog', { name: /Transférer vers mon solde SBC/ })).toBeInTheDocument();
   });
 });

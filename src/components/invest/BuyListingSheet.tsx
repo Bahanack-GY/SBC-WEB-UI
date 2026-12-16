@@ -75,6 +75,7 @@ export default function BuyListingSheet({ listing, onClose }: { listing: InvestL
             : <PartsPicker id="invest-market-parts" value={Math.min(count, max)} max={max} onChange={setCount} disabled={busy} />}
           {summary.data && <p className="text-sm text-ink-2">Portefeuille Invest : <strong className="text-ink">{money(summary.data.wallet)}</strong></p>}
           {missing > 0 && <ErrorNote>Il vous manque {money(missing)} dans votre portefeuille Invest.</ErrorNote>}
+          <p className="text-sm text-ink-2">Vos parts rapportent à partir de votre achat. Les commissions arrivées avant restent aux membres qui avaient déjà des parts.</p>
           <label className="flex items-start gap-3 text-sm text-ink-2">
             <input type="checkbox" checked={accepted} disabled={busy || !version} onChange={(e) => setAccepted(e.target.checked)} className="accent-primary size-5 mt-0.5 shrink-0" />
             <span>J’ai lu et j’accepte la <Link to={`/invest/comptes/${listing.accountId}`} className="font-semibold text-primary">fiche d’information</Link> de ce compte. Je sais que les revenus ne sont pas garantis.</span>

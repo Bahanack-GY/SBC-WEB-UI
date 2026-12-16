@@ -12,9 +12,9 @@ export default function InvestStatement() {
     <InvestPage title="Relevé" back="/invest/portefeuille?onglet=releves">
       {!s ? (q.isError ? <Failed error={q.error} onRetry={() => q.refetch()} /> : <Loading label="Chargement du relevé" />) : (
         <div className="flex flex-col gap-4">
-          <section className="bg-primary text-white rounded-card p-5">
+          <section className="bg-ink text-white rounded-card p-5">
             <p className="text-sm text-white/80">{statementTitle(s)} · {s.accountName}</p>
-            <p className="text-3xl font-bold tabular-nums">{money(s.mine.amount)}</p>
+            <p className="text-4xl font-bold tabular-nums tracking-tight">{money(s.mine.amount)}</p>
             <p className="text-sm text-white/80 mt-1">{s.paidAt ? `Versés le ${day(s.paidAt)}` : 'Versement en cours'} dans votre portefeuille Invest</p>
           </section>
           <section className={card} aria-labelledby="st-account">

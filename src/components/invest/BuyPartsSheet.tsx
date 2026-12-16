@@ -141,6 +141,7 @@ export default function BuyPartsSheet({ open, page, summary, onClose, onReadShee
             </div>
           </fieldset>
           {short && <ErrorNote>Il vous manque {money(amount - available!)} : prenez moins de parts ou payez autrement.</ErrorNote>}
+          <p className="text-sm text-ink-2">Vos parts rapportent à partir de votre achat. Les commissions arrivées avant restent aux membres qui avaient déjà des parts.</p>
           <label className="flex items-start gap-3 text-sm text-ink-2">
             <input type="checkbox" checked={accepted} disabled={busy || !version} onChange={(e) => setAccepted(e.target.checked)} className="accent-primary size-5 mt-0.5 shrink-0" />
             <span>J’ai lu et j’accepte la fiche d’information. Je sais que les revenus ne sont pas garantis et que je peux recevoir moins que ce que je paie.</span>

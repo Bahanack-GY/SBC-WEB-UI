@@ -1,8 +1,9 @@
 import { useCallback, useRef } from 'react';
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { investApi, outcomeUnknown } from '../services/investApi';
 import { hasSession } from '../utils/apiHelpers';
 import { newIdempotencyKey } from './useImpactCandidate';
+import type { InvestRevenuePeriod } from '../types/invest';
 
 export const investKeys = {
   all: ['invest'] as const,
@@ -10,6 +11,7 @@ export const investKeys = {
   accounts: ['invest', 'accounts'] as const,
   account: (id: string) => ['invest', 'account', id] as const,
   holdings: ['invest', 'holdings'] as const,
+  revenue: (what: string, accountId: string, period: string) => ['invest', 'revenue', what, accountId, period] as const,
   purchases: ['invest', 'purchases'] as const,
   movements: ['invest', 'movements'] as const,
   statements: ['invest', 'statements'] as const,
@@ -28,7 +30,14 @@ export const useInvestAccounts = (opts: { enabled?: boolean; staleTime?: number 
   useQuery({ queryKey: investKeys.accounts, queryFn: investApi.accounts, staleTime: opts.staleTime ?? 30_000, retry: 1, enabled: opts.enabled ?? true });
 export const useInvestAccount = (id: string | undefined) =>
   useQuery({ queryKey: investKeys.account(id ?? ''), queryFn: () => investApi.account(id!), enabled: !!id, staleTime: 15_000, retry: 1 });
-export const useInvestHoldings = () => useQuery({ queryKey: investKeys.holdings, queryFn: investApi.holdings, staleTime: 15_000, retry: 1 });
+export const useInvestHoldings = (enabled = true) => useQuery({ queryKey: investKeys.holdings, queryFn: investApi.holdings, staleTime: 15_000, retry: 1, enabled });
+/** `mine`: the member's parts (all of them without `accountId`); else one part of the account. */
+export const useInvestRevenue = (mine: boolean, accountId: string | undefined, period: InvestRevenuePeriod) =>
+  useQuery({
+    queryKey: investKeys.revenue(mine ? 'me' : 'part', accountId ?? '', period),
+    queryFn: () => (mine ? investApi.myRevenue(period, accountId) : investApi.partRevenue(accountId!, period)),
+    staleTime: 60_000, retry: 1, placeholderData: keepPreviousData,
+  });
 export const useInvestStatement = (id: string | undefined) =>
   useQuery({ queryKey: investKeys.statement(id ?? ''), queryFn: () => investApi.statement(id!), enabled: !!id, retry: 1 });
 export const useMyListings = () => useQuery({ queryKey: investKeys.listings, queryFn: investApi.myListings, staleTime: 15_000, retry: 1 });

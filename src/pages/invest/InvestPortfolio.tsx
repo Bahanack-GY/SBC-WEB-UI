@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import HoldingRow from '../../components/invest/HoldingRow';
 import TransferSheet from '../../components/invest/TransferSheet';
-import { ACCOUNT_STATUS, day, METHOD, money, parts, PURCHASE_STATUS, refundLabel, statementTitle } from '../../components/invest/format';
-import { Badge, card, Empty, ErrorNote, Failed, InvestPage, Line, Loading, MoreButton, softBtn } from '../../components/invest/ui';
+import { METHOD, money, parts, PURCHASE_STATUS, statementTitle } from '../../components/invest/format';
+import { Badge, card, Empty, ErrorNote, Failed, InvestPage, Loading, MoreButton, softBtn } from '../../components/invest/ui';
 import { dateTime } from '../../components/impact/stages';
 import { useInvestHoldings, useInvestRefresh, useInvestSummary, useMovements, useMyPurchases, useStatements } from '../../hooks/useInvest';
 import { useAuth } from '../../contexts/AuthContext';
@@ -24,25 +25,7 @@ function Holdings() {
   if (!q.data!.length) return <Empty>Vous n’avez pas encore de part. <Link to="/invest" className="font-semibold text-primary">Voir les comptes</Link></Empty>;
   return (
     <ul className="flex flex-col gap-3">
-      {q.data!.map((h) => (
-        <li key={h.accountId}>
-          <Link to={`/invest/comptes/${h.accountId}`} className={cn(card, 'block hover:border-primary')}>
-            <div className="flex items-start justify-between gap-3 mb-1">
-              <h3 className="font-bold text-ink min-w-0 break-words">{h.accountName ?? 'Compte SBC Invest'}</h3>
-              {h.status && <Badge {...ACCOUNT_STATUS[h.status]} />}
-            </div>
-            <dl className="divide-y divide-border">
-              <Line label="Parts" value={`${h.parts.toLocaleString('fr-FR')}${h.sharePct !== null && h.parts ? ` (${h.sharePct.toLocaleString('fr-FR')} % du compte)` : ''}`} strong />
-              {h.reservedParts > 0 && <Line label="En attente de paiement" value={parts(h.reservedParts)} />}
-              {h.listedParts > 0 && <Line label="En revente" value={parts(h.listedParts)} />}
-              <Line label="Investi" value={money(h.invested)} />
-              <Line label="Revenus reçus" value={money(h.received)} />
-              {h.closeRefund && <Line label="Remboursement" value={refundLabel(h.closeRefund)} />}
-              {h.endsAt && <Line label="Fin du compte" value={day(h.endsAt)} />}
-            </dl>
-          </Link>
-        </li>
-      ))}
+      {q.data!.map((h) => <li key={h.accountId}><HoldingRow h={h} full /></li>)}
     </ul>
   );
 }
@@ -169,19 +152,19 @@ export default function InvestPortfolio() {
   const tab: Tab = TABS.find((t) => t.key === asked)?.key ?? 'parts';
   const summary = useInvestSummary();
   const { refreshUser } = useAuth();
-  const [transferring, setTransferring] = useState(false);
+  const [transferring, setTransferring] = useState(params.get('action') === 'transfert');
   const s = summary.data;
   return (
     <InvestPage title="Mes parts" back="/invest">
       <div className="flex flex-col gap-4">
         {s ? (
-          <section className="bg-primary text-white rounded-card p-5 flex flex-col gap-4" aria-label="Portefeuille Invest">
+          <section className="bg-ink text-white rounded-card p-5 flex flex-col gap-4" aria-label="Portefeuille Invest">
             <div>
-              <p className="text-sm text-white/80">Portefeuille Invest</p>
-              <p className="text-3xl font-bold tabular-nums" data-testid="invest-wallet">{money(s.wallet)}</p>
+              <p className="text-sm text-white/75">Portefeuille Invest</p>
+              <p className="text-4xl font-bold tabular-nums tracking-tight" data-testid="invest-wallet">{money(s.wallet)}</p>
             </div>
             <button type="button" disabled={!s.open.transfers || s.wallet < s.minTransfer} onClick={() => setTransferring(true)}
-              className="h-11 rounded-pill bg-white text-primary font-semibold disabled:opacity-60">
+              className="h-12 rounded-pill bg-primary hover:bg-primary-hover text-white font-semibold disabled:opacity-60">
               Transférer vers mon solde SBC
             </button>
             {(!s.open.transfers || s.wallet < s.minTransfer) && (

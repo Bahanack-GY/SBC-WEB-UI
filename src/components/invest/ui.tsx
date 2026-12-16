@@ -10,7 +10,7 @@ export const card = 'bg-surface border border-border rounded-card p-4';
 export const primaryBtn = 'h-12 px-5 rounded-pill bg-primary hover:bg-primary-hover text-white font-semibold disabled:opacity-60 inline-flex items-center justify-center text-center';
 export const softBtn = 'h-11 px-4 rounded-pill bg-surface border border-border text-ink text-sm font-semibold disabled:opacity-60 inline-flex items-center justify-center text-center';
 
-export function InvestPage({ title, children, back }: { title: string; children: ReactNode; back?: string }) {
+export function InvestPage({ title, children, back, footer }: { title: string; children: ReactNode; back?: string; footer?: ReactNode }) {
   const navigate = useNavigate();
   return (
     <div className="min-h-screen bg-bg">
@@ -18,10 +18,46 @@ export function InvestPage({ title, children, back }: { title: string; children:
         <BackButton onClick={() => (back ? navigate(back) : navigate(-1))} />
         <h1 className="text-xl font-bold text-ink min-w-0 break-words">{title}</h1>
       </div>
-      <div className="px-4 pb-10 max-w-2xl mx-auto">{children}</div>
+      <div className={cn('px-4 max-w-2xl mx-auto', footer ? 'pb-5' : 'pb-10')}>{children}</div>
+      {/* Stays in reach at the bottom of the screen while the page scrolls. */}
+      {footer && <div className="sticky bottom-0 z-30 bg-surface border-t border-border px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"><div className="max-w-2xl mx-auto">{footer}</div></div>}
     </div>
   );
 }
+
+/** The account's initials, as a small tile: « TEST Compte E » → TE. */
+export const Monogram = ({ name }: { name: string }) => {
+  const w = name.replace(/\(.*?\)/g, ' ').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return <span aria-hidden="true" className="size-11 shrink-0 grid place-items-center rounded-tile bg-primary-soft text-primary text-sm font-bold uppercase">{w[0]?.[0]}{w.length > 1 ? w[w.length - 1][0] : w[0]?.[1]}</span>;
+};
+
+/** A curve without axes, for a list row. Nothing when there is nothing to show. */
+export function Spark({ points }: { points: number[] }) {
+  const top = Math.max(...points), low = points[0] ?? 0;
+  if (points.length < 2 || top <= low) return null;
+  const W = 84, H = 32;
+  const xy = points.map((v, i) => `${((i / (points.length - 1)) * W).toFixed(1)},${(H - 3 - ((v - low) / (top - low)) * (H - 6)).toFixed(1)}`);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-21 h-8 shrink-0 text-primary" aria-hidden="true">
+      <polygon points={`0,${H} ${xy.join(' ')} ${W},${H}`} fill="currentColor" opacity="0.12" />
+      <polyline points={xy.join(' ')} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** A figure with its name above it, for the dark card and the grids. */
+export const Figure = ({ label, value, dark }: { label: string; value: ReactNode; dark?: boolean }) => (
+  <div className="min-w-0">
+    <dt className={cn('text-xs', dark ? 'text-white/75' : 'text-ink-2')}>{label}</dt>
+    <dd className={cn('text-base font-semibold tabular-nums break-words', dark ? 'text-white' : 'text-ink')}>{value}</dd>
+  </div>
+);
+
+export const Bar = ({ pct, label }: { pct: number; label: string }) => (
+  <div className="h-2 rounded-pill bg-surface-2 overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
+    <div className="h-full rounded-pill bg-primary" style={{ width: `${pct}%` }} />
+  </div>
+);
 
 export const Badge = ({ label, tone }: { label: string; tone: string }) => (
   <span className={cn('shrink-0 rounded-pill px-2.5 py-1 text-[11px] font-semibold', tone)}>{label}</span>

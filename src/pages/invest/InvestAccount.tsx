@@ -2,8 +2,9 @@ import { useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { motion } from 'motion/react';
 import BuyPartsSheet from '../../components/invest/BuyPartsSheet';
-import { ACCOUNT_STATUS, day, money, parts, refundLabel } from '../../components/invest/format';
-import { Badge, card, Failed, InvestPage, Line, Loading, primaryBtn } from '../../components/invest/ui';
+import RevenueCard from '../../components/invest/RevenueCard';
+import { ACCOUNT_STATUS, day, money, parts, plural, refundLabel } from '../../components/invest/format';
+import { Badge, Bar, card, Failed, Figure, InvestPage, Loading, primaryBtn } from '../../components/invest/ui';
 import { useInvestAccount, useInvestSummary } from '../../hooks/useInvest';
 import { sectionRise, sequence } from '../../utils/motion';
 import { cn } from '../../lib/utils';
@@ -14,7 +15,7 @@ function History({ rows }: { rows: InvestHistoryRow[] }) {
   const top = Math.max(...rows.map((r) => r.perPart), 0.01);
   return (
     <motion.section variants={sectionRise} className={cn(card, 'flex flex-col gap-3')} aria-labelledby="invest-history">
-      <h2 id="invest-history" className="font-bold text-ink">Revenus par part, à chaque partage</h2>
+      <h2 id="invest-history" className="font-bold text-ink">Partages déjà payés, par part</h2>
       {rows.length === 0 ? <p className="text-sm text-ink-2">Aucun revenu n’a encore été partagé pour ce compte.</p> : (
         <ul className="flex flex-col gap-2.5">
           {rows.map((r) => (
@@ -26,7 +27,7 @@ function History({ rows }: { rows: InvestHistoryRow[] }) {
           ))}
         </ul>
       )}
-      <p className="text-xs text-ink-3">Ce qui a été versé avant ne dit rien de ce qui le sera ensuite.</p>
+      <p className="text-xs text-ink-2">Ce qui a été versé avant ne dit rien de ce qui le sera ensuite.</p>
     </motion.section>
   );
 }
@@ -70,42 +71,57 @@ export default function InvestAccount() {
   }
   const a = p.account;
   const reason = whyNot(p);
+  const sold = Math.min(100, Math.round((a.soldParts / Math.max(1, a.totalParts)) * 100));
+  const buy = reason ? undefined : (
+    <div className="flex items-center justify-between gap-4">
+      <p className="text-sm text-ink-2"><span className="block text-lg font-bold text-ink tabular-nums leading-tight">{money(a.unitPrice)}</span>la part</p>
+      <button type="button" onClick={() => setBuying(true)} className={cn(primaryBtn, 'flex-1 max-w-sm')}>Acheter des parts</button>
+    </div>
+  );
   return (
-    <InvestPage title={a.name} back="/invest">
+    <InvestPage title={a.name} back="/invest" footer={buy}>
       <motion.div variants={sequence} initial="hidden" animate="show" className="flex flex-col gap-4">
-        <motion.section variants={sectionRise} className={cn(card, 'flex flex-col gap-3')}>
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-2xl font-bold text-ink tabular-nums">{money(a.unitPrice)} <span className="text-sm font-normal text-ink-2">la part</span></p>
+        <motion.section variants={sectionRise} className="bg-ink text-white rounded-card p-5 flex flex-col gap-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm text-white/75">Prix d’une part</p>
+              <p className="text-4xl font-bold tabular-nums tracking-tight">{money(a.unitPrice)}</p>
+            </div>
             <Badge {...ACCOUNT_STATUS[a.status]} />
           </div>
-          {a.description && <p className="text-sm text-ink-2 whitespace-pre-line break-words">{a.description}</p>}
-          <dl className="divide-y divide-border">
-            <Line label="Parts du compte" value={a.totalParts.toLocaleString('fr-FR')} />
-            <Line label="Déjà vendues" value={a.soldParts.toLocaleString('fr-FR')} />
-            {a.status === 'selling' && <Line label="Disponibles" value={a.availableParts.toLocaleString('fr-FR')} />}
-            <Line label="Maximum par membre" value={parts(a.maxPartsPerMember)} />
-            <Line label="Part de SBC sur les commissions" value={`${a.sbcCutPct} %`} />
-            <Line label="Durée" value={a.endedEarly ? `${a.durationMonths} mois prévus` : a.endsAt ? `${a.durationMonths} mois, jusqu’au ${day(a.endsAt)}` : `${a.durationMonths} mois`} />
-          </dl>
-          {reason ? (
-            <p className="text-sm text-ink-2 bg-surface-2 rounded-tile px-3 py-2.5">
-              {reason}{p.mine.reservedParts > 0 && <> <Link to="/invest/portefeuille?onglet=achats" className="font-semibold text-primary">Voir mes achats</Link></>}
-            </p>
-          ) : <button type="button" onClick={() => setBuying(true)} className={cn(primaryBtn, 'w-full')}>Acheter des parts</button>}
+          {p.mine.parts > 0 ? (
+            <dl className="grid grid-cols-2 gap-3 pt-4 border-t border-white/15">
+              <Figure dark label="Mes parts" value={parts(p.mine.parts)} />
+              <Figure dark label="Revenus reçus" value={money(p.mine.received)} />
+              {p.mine.listedParts > 0 && <Figure dark label="En revente" value={parts(p.mine.listedParts)} />}
+              {p.mine.closeRefund && <Figure dark label="Remboursement" value={refundLabel(p.mine.closeRefund)} />}
+            </dl>
+          ) : a.description && <p className="text-sm text-white/85 whitespace-pre-line break-words">{a.description}</p>}
+          {p.mine.parts > 0 && p.mine.closeRefund && <p className="text-sm text-white/85">{refundNote(p.mine.closeRefund)}</p>}
         </motion.section>
 
-        {p.mine.parts > 0 && (
-          <motion.section variants={sectionRise} className={card} aria-labelledby="invest-mine">
-            <h2 id="invest-mine" className="font-bold text-ink mb-1">Ce que j’ai</h2>
-            <dl className="divide-y divide-border">
-              <Line label="Mes parts" value={parts(p.mine.parts)} strong />
-              {p.mine.listedParts > 0 && <Line label="En revente" value={parts(p.mine.listedParts)} />}
-              <Line label="Revenus reçus" value={money(p.mine.received)} />
-              {p.mine.closeRefund && <Line label="Remboursement" value={refundLabel(p.mine.closeRefund)} />}
-            </dl>
-            {p.mine.closeRefund && <p className="mt-2 text-sm text-ink-2">{refundNote(p.mine.closeRefund)}</p>}
-          </motion.section>
+        {reason && (
+          <p className="text-sm text-ink-2 bg-surface-2 rounded-tile px-3 py-2.5">
+            {reason}{p.mine.reservedParts > 0 && <> <Link to="/invest/portefeuille?onglet=achats" className="font-semibold text-primary">Voir mes achats</Link></>}
+          </p>
         )}
+
+        <motion.div variants={sectionRise}><RevenueCard title={p.mine.parts > 0 ? 'Revenus' : 'Revenus d’une part'} accountId={a._id} holder={p.mine.parts > 0} /></motion.div>
+
+        <motion.section variants={sectionRise} className={cn(card, 'flex flex-col gap-4')} aria-labelledby="invest-facts">
+          <h2 id="invest-facts" className="font-bold text-ink">Le compte</h2>
+          {p.mine.parts > 0 && a.description && <p className="text-sm text-ink-2 whitespace-pre-line break-words">{a.description}</p>}
+          <div>
+            <Bar pct={sold} label="Parts vendues" />
+            <p className="mt-1.5 text-xs text-ink-2">{plural(a.soldParts, 'part vendue', 'parts vendues')} sur {a.totalParts.toLocaleString('fr-FR')}{a.status === 'selling' && ` · ${plural(a.availableParts, 'disponible', 'disponibles')}`}</p>
+          </div>
+          <dl className="grid grid-cols-2 gap-4">
+            <Figure label="Maximum par membre" value={parts(a.maxPartsPerMember)} />
+            <Figure label="Commissions gardées par SBC" value={`${a.sbcCutPct} %`} />
+            <Figure label="Durée" value={a.endedEarly ? `${a.durationMonths} mois prévus` : `${a.durationMonths} mois`} />
+            {a.endsAt && <Figure label={a.endedEarly ? 'Fermé le' : 'Fin des revenus'} value={day(a.endsAt)} />}
+          </dl>
+        </motion.section>
 
         <History rows={p.history} />
 

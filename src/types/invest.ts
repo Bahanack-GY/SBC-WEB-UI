@@ -32,6 +32,24 @@ export interface InvestAccount {
   endsAt: string | null;
   /** Closed by SBC before its term. */
   endedEarly?: boolean;
+  /** In the list only: revenue of one part over the last 30 days, and its running total over 12 weeks. */
+  trend?: { last30: number; points: number[] } | null;
+}
+
+export type InvestRevenuePeriod = '1m' | '3m' | '6m' | '1y' | 'all';
+/**
+ * Revenue by the day each commission arrived, for the parts held then. Francs, with decimals.
+ * `waiting`: of all time, not shared yet. `previous`: the same length just before, null when not comparable.
+ */
+export interface InvestRevenue {
+  period: InvestRevenuePeriod;
+  step: 'day' | 'week' | 'month';
+  from: string;
+  to: string;
+  points: { at: string; amount: number; total: number }[];
+  total: number;
+  previous: number | null;
+  waiting: number;
 }
 
 /** Early closure: what the member is given back, on their SBC balance. `amount` is null until SBC approves it. */
