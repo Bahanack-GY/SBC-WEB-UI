@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { motion } from 'motion/react';
 import BuyPartsSheet from '../../components/invest/BuyPartsSheet';
 import RevenueCard from '../../components/invest/RevenueCard';
-import { ACCOUNT_STATUS, day, money, parts, plural, refundLabel } from '../../components/invest/format';
+import { ACCOUNT_STATUS, day, money, parts, refundLabel, soldLine } from '../../components/invest/format';
 import { Badge, Bar, card, Failed, Figure, InvestPage, Loading, primaryBtn } from '../../components/invest/ui';
 import { useInvestAccount, useInvestSummary } from '../../hooks/useInvest';
 import { sectionRise, sequence } from '../../utils/motion';
@@ -113,7 +113,7 @@ export default function InvestAccount() {
           {p.mine.parts > 0 && a.description && <p className="text-sm text-ink-2 whitespace-pre-line break-words">{a.description}</p>}
           <div>
             <Bar pct={sold} label="Parts vendues" />
-            <p className="mt-1.5 text-xs text-ink-2">{plural(a.soldParts, 'part vendue', 'parts vendues')} sur {a.totalParts.toLocaleString('fr-FR')}{a.status === 'selling' && ` · ${plural(a.availableParts, 'disponible', 'disponibles')}`}</p>
+            <p className="mt-1.5 text-xs text-ink-2">{soldLine(a)}</p>
           </div>
           <dl className="grid grid-cols-2 gap-4">
             <Figure label="Maximum par membre" value={parts(a.maxPartsPerMember)} />
