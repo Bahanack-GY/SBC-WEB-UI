@@ -5,7 +5,7 @@ import { Exchange01Icon, Invoice01Icon, MoneySendSquareIcon, PieChartIcon, PlusS
 import HoldingRow from '../../components/invest/HoldingRow';
 import RevenueCard from '../../components/invest/RevenueCard';
 import { useInvestAccounts, useInvestHoldings, useInvestSummary } from '../../hooks/useInvest';
-import { ACCOUNT_STATUS, money, plural } from '../../components/invest/format';
+import { ACCOUNT_STATUS, money, soldLine } from '../../components/invest/format';
 import { Badge, Bar, card, Empty, Failed, Figure, InvestPage, Loading, Monogram, Spark } from '../../components/invest/ui';
 import { listContainer, listItem, sectionRise, sequence } from '../../utils/motion';
 import { cn } from '../../lib/utils';
@@ -28,8 +28,7 @@ function AccountCard({ a }: { a: InvestAccount }) {
         <div>
           <Bar pct={sold} label="Parts vendues" />
           <p className="mt-1.5 text-xs text-ink-2">
-            {plural(a.soldParts, 'part vendue', 'parts vendues')} sur {a.totalParts.toLocaleString('fr-FR')}
-            {a.status === 'selling' && ` · ${a.availableParts > 0 ? plural(a.availableParts, 'disponible', 'disponibles') : 'plus de part disponible'}`}
+            {soldLine(a)}
           </p>
         </div>
         <div className="flex items-center justify-between gap-3">
