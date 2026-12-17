@@ -22,12 +22,15 @@ interface TourContextType {
   startTour: () => void;
   endTour: () => void;
   hasSeenTour: boolean;
+  /** The guide is on screen, or about to start on this page: nothing else should open. */
+  tourBusy: boolean;
 }
 
 const TourContext = createContext<TourContextType>({
   startTour: () => {},
   endTour: () => {},
   hasSeenTour: false,
+  tourBusy: false,
 });
 
 const TOUR_STORAGE_KEY = 'seenTours';
@@ -58,6 +61,8 @@ export const useTour = () => useContext(TourContext);
 export const TourProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [run, setRun] = useState(false);
   const [steps, setSteps] = useState<Step[]>([]);
+  // The page whose tour was already decided (600 ms after it opens, below).
+  const [decidedFor, setDecidedFor] = useState<string | null>(null);
   const location = useLocation();
 
   const hasSeenTour = hasPageTourBeenSeen(location.pathname);
@@ -127,6 +132,7 @@ export const TourProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const timer = setTimeout(() => {
       const resolved = resolveSteps();
       setSteps(resolved);
+      setDecidedFor(location.pathname);
       if (resolved.length > 0 && !hasPageTourBeenSeen(location.pathname)) {
         setRun(true);
       }
@@ -155,7 +161,7 @@ export const TourProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   return (
-    <TourContext.Provider value={{ startTour, endTour, hasSeenTour }}>
+    <TourContext.Provider value={{ startTour, endTour, hasSeenTour, tourBusy: run || decidedFor !== location.pathname }}>
       {children}
       <Joyride
         steps={steps}

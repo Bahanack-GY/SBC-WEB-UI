@@ -28,6 +28,7 @@ import MesFilleuls from './pages/MesFilleuls'
 import Classement from './pages/Classement'
 import Formations from './pages/Formations'
 import InstallPrompt from './components/pwa/InstallPrompt'
+import AnnouncementPopup from './components/announcements/AnnouncementPopup'
 import Header from './components/common/Header'
 import { AffiliationProvider, useAffiliation } from './contexts/AffiliationContext'
 import { useEffect, useLayoutEffect, useRef } from 'react'
@@ -529,7 +530,7 @@ function AppContent() {
       </Routes>
       {!hideNav && <NavigationBar />}
       {/* Consent window and cookie notice; the install prompt waits until neither shows. */}
-      <PrivacyNotices raised={!hideNav || isSalesPage} whenClear={!hideNav && <InstallPrompt />} />
+      <PrivacyNotices raised={!hideNav || isSalesPage} popup={<AnnouncementPopup />} whenClear={!hideNav && <InstallPrompt />} />
     </div>
   );
 }
