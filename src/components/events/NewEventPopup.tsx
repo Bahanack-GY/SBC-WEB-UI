@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Cancel01Icon, Ticket01Icon } from '@hugeicons/core-free-icons';
 import { sbcApiService } from '../../services/SBCApiService';
+import { useAnnouncementPopup } from '../../hooks/useAnnouncementPopup';
 
 interface EventItem {
     _id: string;
@@ -32,6 +33,8 @@ const DISMISS_KEY = 'sbc.events.lastDismissed';
 export default function NewEventPopup() {
     const navigate = useNavigate();
     const [event, setEvent] = useState<EventItem | null>(null);
+    // One popup at a time: an SBC announcement comes first.
+    const { announcement } = useAnnouncementPopup();
 
     useEffect(() => {
         let cancelled = false;
@@ -64,7 +67,7 @@ export default function NewEventPopup() {
         return () => { cancelled = true; };
     }, []);
 
-    if (!event) return null;
+    if (!event || announcement) return null;
 
     const close = () => {
         localStorage.setItem(DISMISS_KEY, String(Date.now()));

@@ -1,5 +1,5 @@
 import { plural } from '../impact/stages';
-import type { InvestAccountStatus, InvestCloseRefund, InvestPayMethod, InvestPurchaseStatus, InvestStatement } from '../../types/invest';
+import type { InvestAccount, InvestAccountStatus, InvestCloseRefund, InvestPayMethod, InvestPurchaseStatus, InvestStatement } from '../../types/invest';
 
 export { plural };
 export const money = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} F`;
@@ -35,4 +35,14 @@ export const refundLabel = (r: InvestCloseRefund): string =>
   r.status === 'none' ? 'Rien à rembourser' : r.status === 'paid' ? money(r.amount ?? 0) : 'En cours';
 export const METHOD: Record<InvestPayMethod, string> = {
   balance: 'Solde SBC', mobile_money: 'Mobile Money', invest_wallet: 'Portefeuille Invest',
+};
+/**
+ * « 17 parts vendues sur 2 000 · 32 en cours d’achat · 1 951 disponibles ». The parts held while
+ * members pay are said apart, so that the figures always add up to the total.
+ */
+export const soldLine = (a: Pick<InvestAccount, 'status' | 'totalParts' | 'soldParts' | 'availableParts'>): string => {
+  const sold = `${plural(a.soldParts, 'part vendue', 'parts vendues')} sur ${a.totalParts.toLocaleString('fr-FR')}`;
+  if (a.status !== 'selling') return sold;
+  const held = Math.max(0, a.totalParts - a.soldParts - a.availableParts);
+  return [sold, held > 0 && `${held.toLocaleString('fr-FR')} en cours d’achat`, a.availableParts > 0 ? plural(a.availableParts, 'disponible', 'disponibles') : 'plus de part disponible'].filter(Boolean).join(' · ');
 };

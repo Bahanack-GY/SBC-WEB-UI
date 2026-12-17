@@ -1870,6 +1870,16 @@ export class SBCApiService extends ApiService {
     return await this.delete(`/notifications/inbox/${id}`);
   }
 
+  /** The admin announcement to show this member as a popup, or null. GET /api/notifications/announcements/popup */
+  async announcementPopup(): Promise<ApiResponse> {
+    return await this.get('/notifications/announcements/popup');
+  }
+
+  /** The member closed (or opened) the popup: it does not come back. POST /api/notifications/announcements/:id/seen */
+  async announcementSeen(id: string, opened: boolean): Promise<ApiResponse> {
+    return await this.post(`/notifications/announcements/${id}/seen`, { body: { opened } });
+  }
+
   /** Web push: the server's VAPID public key (null = push off). GET /api/notifications/push/public-key */
   async pushGetPublicKey(): Promise<ApiResponse> {
     return await this.get('/notifications/push/public-key');

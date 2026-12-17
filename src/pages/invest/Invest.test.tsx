@@ -14,6 +14,7 @@ vi.mock('../../utils/redirect', () => nav);
 // jsdom has none, and recharts needs one.
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 
+import { soldLine } from '../../components/invest/format';
 import InvestHome from './InvestHome';
 import InvestAccount from './InvestAccount';
 import InvestPortfolio from './InvestPortfolio';
@@ -276,5 +277,15 @@ describe('SBC Invest, the member app', () => {
   it('« Transférer » on the home opens the transfer at once', async () => {
     renderPage(<InvestPortfolio />, '/invest/portefeuille?action=transfert');
     expect(await screen.findByRole('dialog', { name: /Transférer vers mon solde SBC/ })).toBeInTheDocument();
+  });
+
+  it('parts held while members pay are said apart: the figures add up to the total', async () => {
+    const line = (o: object) => soldLine({ status: 'selling', totalParts: 2000, soldParts: 17, availableParts: 1951, ...o } as never).replace(/\s/g, ' ');
+    expect(line({})).toBe('17 parts vendues sur 2 000 · 32 en cours d’achat · 1 951 disponibles');
+    expect(line({ availableParts: 1983 })).toBe('17 parts vendues sur 2 000 · 1 983 disponibles');
+    expect(line({ soldParts: 1990, availableParts: 0 })).toBe('1 990 parts vendues sur 2 000 · 10 en cours d’achat · plus de part disponible');
+    expect(line({ status: 'active' })).toBe('17 parts vendues sur 2 000');
+    renderPage(<InvestHome />);
+    expect(await screen.findByText(/40 parts vendues sur 100 · 5 en cours d’achat · 55 disponibles/)).toBeInTheDocument();
   });
 });
