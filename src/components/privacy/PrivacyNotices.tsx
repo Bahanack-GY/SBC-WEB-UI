@@ -11,19 +11,20 @@ import { dismissCookieNotice, isBenin, isConsentFreePath, isCookieNoticeDue, nee
  *  - the consent window, for a logged-in member who has not accepted the
  *    current policy and the transfer of data outside Benin (blocking);
  *  - the cookie notice, for everyone, until dismissed (back after 60 days).
+ * `popup` (an SBC announcement) waits for the consent window only.
  * `whenClear` (the install prompt) shows only when neither is on screen, so
  * nothing stacks at the bottom of the page. `raised` lifts the cookie notice
  * above a bar fixed at the bottom (the nav, a sales page's sign-up button).
  */
-export default function PrivacyNotices({ raised, whenClear }: { raised: boolean; whenClear?: ReactNode }) {
+export default function PrivacyNotices({ raised, popup, whenClear }: { raised: boolean; popup?: ReactNode; whenClear?: ReactNode }) {
     const consentOpen = useConsentWindowOpen();
     const [cookieDue, setCookieDue] = useState(() => isCookieNoticeDue());
 
     if (consentOpen) return <ConsentWindow />;
     if (cookieDue) {
-        return <CookieBanner raised={raised} onDismiss={() => { dismissCookieNotice(); setCookieDue(false); }} />;
+        return <>{popup}<CookieBanner raised={raised} onDismiss={() => { dismissCookieNotice(); setCookieDue(false); }} /></>;
     }
-    return <>{whenClear}</>;
+    return <>{popup}{whenClear}</>;
 }
 
 /**
