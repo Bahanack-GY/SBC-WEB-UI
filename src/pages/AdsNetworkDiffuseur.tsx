@@ -101,6 +101,7 @@ function AdsNetworkDiffuseur() {
   const [sharing, setSharing] = useState<Participation | null>(null);
   const [verifying, setVerifying] = useState<Participation | null>(null);
   const [offerDetail, setOfferDetail] = useState<Participation | null>(null);
+  const [restartAsk, setRestartAsk] = useState<Participation | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferring, setTransferring] = useState(false);
   const [transferAmount, setTransferAmount] = useState('');
@@ -230,6 +231,23 @@ function AdsNetworkDiffuseur() {
       refreshAll();
     } finally {
       setActing(null);
+    }
+  };
+
+  const handleRestartTest = async (p: Participation) => {
+    setActing(p._id);
+    setMessage(null);
+    try {
+      const res = await sbcApiService.restartTestParticipation(p._id);
+      if (!res.isSuccessByStatusCode) {
+        setMessage({ type: 'err', text: res.body?.message || "La campagne test n'a pas pu être recommencée." });
+        return;
+      }
+      setMessage({ type: 'ok', text: 'Campagne test recommencée. Publiez le statut dans les 24 heures, puis vérifiez-le.' });
+      refreshAll();
+    } finally {
+      setActing(null);
+      setRestartAsk(null);
     }
   };
 
@@ -524,6 +542,19 @@ function AdsNetworkDiffuseur() {
                             </>
                           )}
 
+                          {/* A test run gone wrong used to wait out its deadline
+                              (4 days) before being offered again. Hidden once
+                              every day is verified: the measurement is taken. */}
+                          {p.campaign?.isTestCampaign && (p.schedule?.daysCompleted ?? 0) < daysOf(p) && (
+                            <button
+                              onClick={() => setRestartAsk(p)}
+                              disabled={acting === p._id}
+                              className="w-full text-xs text-gray-500 underline underline-offset-2 py-1"
+                            >
+                              Recommencer la campagne test à zéro
+                            </button>
+                          )}
+
                           <p className="text-xs text-gray-500">
                             {p.totalViews} vues · {formatFCFA(p.totalEarned)}
                           </p>
@@ -698,6 +729,47 @@ function AdsNetworkDiffuseur() {
                   </>
                 );
               })()}
+            </motion.div>
+          </motion.div>
+        )}
+        {restartAsk && (
+          <motion.div
+            className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            onClick={() => acting !== restartAsk._id && setRestartAsk(null)}
+          >
+            <motion.div
+              className="bg-white w-full max-w-md rounded-3xl p-5"
+              initial={{ scale: 0.92, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.92, opacity: 0 }}
+              transition={{ type: 'spring', damping: 24, stiffness: 320 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h2 className="font-bold text-lg text-gray-900">Recommencer la campagne test ?</h2>
+              <p className="text-sm text-gray-600 mt-2">
+                Votre campagne test repart du jour 1, maintenant. Ce qui a été publié ou vérifié jusqu'ici est effacé,
+                mais votre lien de suivi reste le même.
+              </p>
+              <p className="text-sm text-gray-600 mt-2">
+                Ensuite, publiez à nouveau le statut avec le texte fourni, puis vérifiez-le avant qu'il n'expire.
+              </p>
+              <div className="flex gap-2 mt-5">
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => setRestartAsk(null)}
+                  disabled={acting === restartAsk._id}
+                  className="flex-1 border border-border text-gray-700 rounded-xl py-3 text-sm font-medium"
+                >
+                  Annuler
+                </motion.button>
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => handleRestartTest(restartAsk)}
+                  disabled={acting === restartAsk._id}
+                  className="flex-1 bg-primary text-white rounded-xl py-3 text-sm font-medium disabled:bg-gray-300"
+                >
+                  {acting === restartAsk._id ? 'Un instant…' : 'Recommencer'}
+                </motion.button>
+              </div>
             </motion.div>
           </motion.div>
         )}
