@@ -2895,6 +2895,11 @@ export class SBCApiService extends ApiService {
     return await this.post(`/advertising/diffuseurs/participations/${participationId}/unmark-posted`);
   }
 
+  /** The test campaign only: back to day 1, now. Refused once validated or while a video is in review. */
+  async restartTestParticipation(participationId: string): Promise<ApiResponse> {
+    return await this.post(`/advertising/diffuseurs/participations/${participationId}/restart-test`);
+  }
+
   // --- WhatsApp verification ---
 
   /** Free verification slots. 0 means every session is busy; try later. */
