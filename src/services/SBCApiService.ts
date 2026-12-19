@@ -2800,6 +2800,29 @@ export class SBCApiService extends ApiService {
   }
 
   /**
+   * A free « annonce solidaire » (avis de recherche, collecte pour un malade).
+   * `mediaFileId` is the upload; the server keeps a copy with the SBC band and
+   * sends the ad to validation. Nothing to pay.
+   */
+  async createFreeAd(body: {
+    category: 'avis_de_recherche' | 'collecte_sante' | 'autre_solidaire';
+    title: string;
+    description?: string;
+    mediaFileId: string;
+    suggestedCaption?: string;
+    contactPhone: string;
+    contactWhatsapp?: string;
+    targeting?: Record<string, unknown>;
+  }): Promise<ApiResponse> {
+    return await this.post('/advertising/campaigns/free', { body });
+  }
+
+  /** Stops a live free ad (the person was found, the money raised). */
+  async endFreeAd(campaignId: string): Promise<ApiResponse> {
+    return await this.post(`/advertising/campaigns/${campaignId}/end`);
+  }
+
+  /**
    * Opens the payment session. Returns a sessionId; build the payment page URL
    * with generatePaymentUrl(), same as subscriptions.
    */
