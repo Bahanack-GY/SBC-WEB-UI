@@ -15,7 +15,7 @@ const MIN_AMOUNT = 6000;
 
 import { baseInterestOptions, getInterestDisplayValue } from './ModifierLeProfil';
 import { removeAccents } from '../utils/apiHelpers';
-import { ADS_COUNTRIES as COUNTRIES } from '../utils/adsCountries';
+import { ADS_COUNTRIES as COUNTRIES, mergeCities } from '../utils/adsCountries';
 
 
 
@@ -112,18 +112,9 @@ function AdsNetworkCampaignForm() {
   // Several cities, typed however the phone allows: Android keyboards often
   // don't report Entrée or "," to the page, so a city used to stay in the field
   // and was dropped on save (Rufus: "cibler plusieurs villes, c'est pas possible").
-  const addCities = (text: string) => {
-    const next = [...cities];
-    for (const part of text.split(/[,;\n]/)) {
-      const v = part.trim();
-      if (v && !next.some(c => c.toLowerCase() === v.toLowerCase())) next.push(v);
-    }
-    setCities(next);
-  };
+  const addCities = (text: string) => setCities(mergeCities(cities, text));
   const pendingCity = cityInput.trim();
-  const allCities = pendingCity && !cities.some(c => c.toLowerCase() === pendingCity.toLowerCase())
-    ? [...cities, pendingCity]
-    : cities;
+  const allCities = mergeCities(cities, cityInput);
 
   const toggle = (list: string[], value: string, set: (v: string[]) => void) =>
     set(list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);

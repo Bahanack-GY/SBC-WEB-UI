@@ -65,6 +65,18 @@ describe('annonce solidaire', () => {
     });
   });
 
+  it('turns cities typed with commas into separate cities', async () => {
+    renderPage(<AdsNetworkFreeAdForm />);
+    await fillAndPick();
+    await userEvent.type(screen.getByPlaceholderText(/Numéro à appeler/), '699000000');
+    // Typed in one go and saved without tapping « Ajouter », as a member did on prod.
+    await userEvent.type(screen.getByPlaceholderText('Ville, ex. Douala'), 'Douala, Yaounde,buea');
+    await userEvent.click(screen.getByRole('button', { name: 'Envoyer à la validation' }));
+
+    await waitFor(() => expect(api.createFreeAd).toHaveBeenCalledTimes(1));
+    expect(api.createFreeAd.mock.calls[0][0].targeting.cities).toEqual(['Douala', 'Yaounde', 'buea']);
+  });
+
   it("shows the server's refusal", async () => {
     api.createFreeAd.mockResolvedValue(fail(409, 'Vous avez déjà une annonce solidaire en attente ou en cours de diffusion.'));
     renderPage(<AdsNetworkFreeAdForm />);
