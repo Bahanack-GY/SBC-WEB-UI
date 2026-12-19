@@ -2890,6 +2890,11 @@ export class SBCApiService extends ApiService {
     return await this.get('/advertising/diffuseurs/me');
   }
 
+  /** Live free « annonces solidaires » to post: nothing to accept, nothing to verify. */
+  async getFreeAdsToShare(): Promise<ApiResponse> {
+    return await this.get('/advertising/diffuseurs/free-ads');
+  }
+
   async getMyParticipations(filters?: Record<string, unknown>): Promise<ApiResponse> {
     return await this.get('/advertising/diffuseurs/me/participations', {
       queryParameters: filters

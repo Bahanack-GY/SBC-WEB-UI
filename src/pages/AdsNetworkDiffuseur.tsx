@@ -11,6 +11,7 @@ import BackButton from '../components/common/BackButton';
 import {
   AdsCardSkeleton, AdsStatCard, AdsDayPips, relativeDate, adsItemMotion, adsHeaderMotion,
 } from '../components/ads/AdsScreen';
+import FreeAdsToShare from '../components/ads/FreeAdsToShare';
 import { useAdsRoles } from '../hooks/useAdsRoles';
 import illustrationShare from '../assets/icon/ads-share.jpg';
 import illustrationVerify from '../assets/icon/ads-verify.jpg';
@@ -45,11 +46,7 @@ interface Participation {
     mediaType: 'image' | 'video';
     suggestedCaption?: string;
     isTestCampaign?: boolean;
-    /** A free « annonce solidaire »: posted as a volunteer, never paid. */
-    isFreeAd?: boolean;
   } | null;
-  /** Set on a free ad's participation: unpaid, and outside the day's paid slot. */
-  volunteer?: boolean;
   /** One entry per campaign day. Its length is the campaign's real duration. */
   days?: unknown[];
   schedule?: {
@@ -385,7 +382,6 @@ function AdsNetworkDiffuseur() {
                   {offers.some(o => o.campaign?.isTestCampaign)
                     ? 'La campagne test mesure votre audience : elle est obligatoire et reste proposée tant qu\'elle n\'est pas terminée.'
                     : 'Proposées à plusieurs diffuseurs. Les premiers à accepter les obtiennent.'}
-                  {offers.some(o => o.volunteer) && ' Les annonces solidaires ne sont pas rémunérées : vous les publiez pour aider.'}
                 </p>
                 <div className="space-y-3">
                   {offers.map((p, i) => (
@@ -409,17 +405,12 @@ function AdsNetworkDiffuseur() {
                           />
                         )}
                         <div className="min-w-0 flex-1">
-                          {p.volunteer && (
-                            <span className="inline-block mb-1 px-2 py-0.5 rounded-full bg-blue-50 text-primary text-[11px] font-semibold">
-                              Annonce solidaire · bénévole
-                            </span>
-                          )}
                           <p className="font-medium text-gray-900">{p.campaign?.title ?? 'Campagne'}</p>
                           {p.campaign?.description && (
                             <p className="text-sm text-gray-600 line-clamp-2">{p.campaign.description}</p>
                           )}
                           <p className="text-xs text-gray-500 mt-1">
-                            {joursLabel(daysOf(p))} de publication · {p.volunteer ? 'non rémunérée' : `environ ${p.expectedViews ?? profile?.effectiveAverageViews ?? 0} vues`}
+                            {joursLabel(daysOf(p))} de publication · environ {p.expectedViews ?? profile?.effectiveAverageViews ?? 0} vues
                           </p>
                           <p className="text-xs text-primary font-medium mt-1">Voir les détails →</p>
                         </div>
@@ -451,6 +442,9 @@ function AdsNetworkDiffuseur() {
                 </div>
               </section>
             )}
+
+            {/* Free « annonces solidaires »: posted at will, nothing to accept or verify. */}
+            <FreeAdsToShare />
 
             {/* In progress */}
             {active.length > 0 && (
@@ -566,7 +560,7 @@ function AdsNetworkDiffuseur() {
                           )}
 
                           <p className="text-xs text-gray-500">
-                            {p.totalViews} vues · {p.volunteer ? 'annonce solidaire, merci !' : formatFCFA(p.totalEarned)}
+                            {p.totalViews} vues · {formatFCFA(p.totalEarned)}
                           </p>
                         </div>
                       </motion.div>
@@ -655,7 +649,7 @@ function AdsNetworkDiffuseur() {
                         </p>
                       </div>
                       <span className={p.status === 'completed' ? 'text-green-700 font-medium' : 'text-gray-400'}>
-                        {p.status !== 'completed' ? '—' : p.volunteer ? 'Bénévole' : formatFCFA(p.totalEarned)}
+                        {p.status === 'completed' ? formatFCFA(p.totalEarned) : '—'}
                       </span>
                     </div>
                   ))}
@@ -830,13 +824,11 @@ function AdsNetworkDiffuseur() {
                   </div>
                   <div className="bg-green-50 border border-border rounded-xl p-3 text-center">
                     <p className="text-lg font-bold text-green-700">
-                      {offerDetail.volunteer
-                        ? 'Bénévole'
-                        : offerDetail.ratePerView
-                          ? `~${formatFCFA((offerDetail.expectedViews ?? profile?.effectiveAverageViews ?? 0) * offerDetail.ratePerView)}`
-                          : '—'}
+                      {offerDetail.ratePerView
+                        ? `~${formatFCFA((offerDetail.expectedViews ?? profile?.effectiveAverageViews ?? 0) * offerDetail.ratePerView)}`
+                        : '—'}
                     </p>
-                    <p className="text-[11px] text-gray-500">{offerDetail.volunteer ? 'non rémunérée' : 'gain estimé jour 1'}</p>
+                    <p className="text-[11px] text-gray-500">gain estimé jour 1</p>
                   </div>
                 </div>
 
@@ -848,9 +840,7 @@ function AdsNetworkDiffuseur() {
                 )}
 
                 <p className="text-xs text-gray-500 mt-3">
-                  {offerDetail.volunteer
-                    ? "Annonce solidaire : elle n'est pas rémunérée. Vous la publiez pour aider (avis de recherche, collecte pour un malade…). Elle ne prend pas la place de vos campagnes payées, et vous pouvez la refuser."
-                    : offerDetail.campaign?.isTestCampaign
+                  {offerDetail.campaign?.isTestCampaign
                     ? (daysOf(offerDetail) === 1
                       ? "Campagne test obligatoire : elle ne rapporte rien, mais elle mesure votre audience réelle et débloque les campagnes rémunérées. Publiez le statut une fois, puis vérifiez la publication."
                       : `Campagne test obligatoire : elle ne rapporte rien, mais elle mesure votre audience réelle et débloque les campagnes rémunérées. Publiez le statut ${joursLabel(daysOf(offerDetail))} de suite et vérifiez chaque publication.`)
