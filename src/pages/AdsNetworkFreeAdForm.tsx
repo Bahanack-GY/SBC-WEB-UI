@@ -8,7 +8,7 @@ import { sbcApiService } from '../services/SBCApiService';
 import { useIsMember } from '../hooks/useIsMember';
 import { ANNONCEUR_HOME } from '../utils/annonceur';
 import { removeAccents } from '../utils/apiHelpers';
-import { ADS_COUNTRIES } from '../utils/adsCountries';
+import { ADS_COUNTRIES, mergeCities } from '../utils/adsCountries';
 import { pageFade, headerDrop, listContainer, listItem } from '../utils/motion';
 import sbcLogo from '../assets/img/logo-sbc.png';
 
@@ -37,7 +37,8 @@ const CATEGORIES: Array<{ value: Category; label: string; titleHint: string; des
 
 /**
  * Free « annonce solidaire » (Rufus, 2026-12-19): an avis de recherche or a
- * collecte for a sick person, diffused for free by volunteer diffuseurs.
+ * collecte for a sick person. Once validated it is sent to every SBC diffuseur
+ * (narrowed by the targeting below, if any), who share it on their status.
  *
  * Nothing to pay. Our team reviews it like any campaign, and the server adds the
  * SBC band below the picture or the video before anyone posts it — the preview
@@ -96,14 +97,11 @@ function AdsNetworkFreeAdForm() {
   };
 
   const addCity = () => {
-    const v = cityInput.trim();
-    if (v && !cities.some(c => c.toLowerCase() === v.toLowerCase())) setCities([...cities, v]);
+    setCities(mergeCities(cities, cityInput));
     setCityInput('');
   };
   const pendingCity = cityInput.trim();
-  const allCities = pendingCity && !cities.some(c => c.toLowerCase() === pendingCity.toLowerCase())
-    ? [...cities, pendingCity]
-    : cities;
+  const allCities = mergeCities(cities, cityInput);
 
   const handleSubmit = async () => {
     setError(null);
@@ -187,8 +185,8 @@ function AdsNetworkFreeAdForm() {
           <HugeiconsIcon icon={Shield01Icon} className="mt-0.5 shrink-0" />
           <span>
             Gratuit, pour un avis de recherche ou une collecte pour un malade. Notre équipe relit chaque
-            annonce avant sa diffusion, puis des diffuseurs SBC la publient bénévolement sur leur statut WhatsApp.
-            Un bandeau SBC est ajouté sous votre image ou votre vidéo.
+            annonce, puis elle est envoyée à tous les diffuseurs SBC, qui la partagent sur leur statut WhatsApp.
+            Un petit bandeau SBC est ajouté sous votre image ou votre vidéo.
           </span>
         </div>
 
@@ -220,12 +218,13 @@ function AdsNetworkFreeAdForm() {
                   ) : (
                     <img src={preview.url} alt="Aperçu" className="w-full max-h-72 object-contain bg-gray-50" />
                   )}
-                  <div className="flex items-center gap-2 bg-[#115CF6] px-2 py-1.5">
-                    <span className="bg-white rounded-md p-0.5 shrink-0">
-                      <img src={sbcLogo} alt="" className="w-6 h-6 object-contain" />
+                  {/* Same proportions as the server's band: one line, about 2.6 % of the width. */}
+                  <div className="flex items-center justify-center gap-1 bg-[#115CF6] px-1 py-[3px]">
+                    <span className="bg-white rounded-[3px] p-px shrink-0">
+                      <img src={sbcLogo} alt="" className="w-2.5 h-2.5 object-contain" />
                     </span>
-                    <span className="text-white font-extrabold text-[11px] leading-tight">
-                      Avec SBC, gagne de l'argent<br />avec tes vues WhatsApp
+                    <span className="text-white font-semibold text-[7.5px] leading-none whitespace-nowrap">
+                      Avec SBC, gagne de l'argent avec tes vues WhatsApp
                     </span>
                   </div>
                 </div>

@@ -44,6 +44,8 @@ interface Campaign {
   freeAdCategory?: 'avis_de_recherche' | 'collecte_sante' | 'autre_solidaire';
   /** The SBC band the server adds to a free ad's creative; a video's is made in the background. */
   watermark?: { status: 'pending' | 'ready' | 'failed' };
+  /** A free ad's push to every diffuseur, once validated. */
+  broadcast?: { status: 'pending' | 'sending' | 'sent'; recipients: number };
   progress: {
     uniqueViewsDelivered: number;
     targetUniqueViews: number;
@@ -93,6 +95,16 @@ const FREE_AD_LABELS: Record<NonNullable<Campaign['freeAdCategory']>, string> = 
   avis_de_recherche: 'Avis de recherche',
   collecte_sante: 'Collecte pour un malade',
   autre_solidaire: 'Cause solidaire',
+};
+
+/** How far a free ad went: it is pushed to every diffuseur once validated, from 7 h if validated at night. */
+const freeAdReach = (c: { broadcast?: { status: string; recipients: number } }): string => {
+  const n = c.broadcast?.recipients ?? 0;
+  const diffuseurs = `${n.toLocaleString('fr-FR')} diffuseur${n > 1 ? 's' : ''}`;
+  if (!c.broadcast) return 'Proposée aux diffuseurs';
+  if (c.broadcast.status === 'pending') return 'Envoi aux diffuseurs dès 7 h';
+  if (c.broadcast.status === 'sending') return `Envoi en cours · ${diffuseurs}`;
+  return `Envoyée à ${diffuseurs}`;
 };
 
 /** What the annonceur still has to pay: a campaign moves only once fully paid. */
@@ -463,7 +475,19 @@ function AdsNetworkAnnonceur() {
                       <p className="text-sm font-bold text-primary mt-0.5">{formatFCFA(c.amountPaid)}</p>
                     )}
 
-                    {(c.status === 'active' || c.status === 'paused' || c.status === 'completed' || c.status === 'banked') && (
+                    {c.isFreeAd && (c.status === 'active' || c.status === 'paused' || c.status === 'completed') && (
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        <span className="inline-flex items-center gap-1 bg-gray-50 border border-border text-gray-700 rounded-lg px-2 py-1 text-[11px]">
+                          <HugeiconsIcon icon={UserGroupIcon} size={10} className="text-primary" />
+                          {freeAdReach(c)}
+                        </span>
+                        <span className="inline-flex items-center gap-1 bg-gray-50 border border-border text-gray-700 rounded-lg px-2 py-1 text-[11px]">
+                          <HugeiconsIcon icon={Cursor01Icon} size={10} className="text-green-600" />
+                          {c.clicksTotal} clic{c.clicksTotal > 1 ? 's' : ''}
+                        </span>
+                      </div>
+                    )}
+                    {!c.isFreeAd && (c.status === 'active' || c.status === 'paused' || c.status === 'completed' || c.status === 'banked') && (
                       <>
                         <div className="flex items-center gap-2 mt-2.5">
                           <div className="h-2 bg-gray-100 rounded-full overflow-hidden flex-1">
@@ -513,7 +537,7 @@ function AdsNetworkAnnonceur() {
                 {c.status === 'pending_review' && (
                   <p className="text-xs text-amber-700 bg-amber-50 border border-border rounded-xl p-2 mt-3">
                     {c.isFreeAd
-                      ? 'Notre équipe relit votre annonce solidaire. Elle sera proposée aux diffuseurs dès sa validation.'
+                      ? 'Notre équipe relit votre annonce solidaire. Elle sera envoyée à tous les diffuseurs dès sa validation.'
                       : "Notre équipe relit votre annonce. Vous pourrez payer dès qu'elle sera validée."}
                   </p>
                 )}
@@ -647,7 +671,19 @@ function AdsNetworkAnnonceur() {
                       {acting === c._id ? 'Ouverture…' : 'Payer et envoyer à la validation'}
                     </button>
                   )}
-                  {c.status === 'active' && (
+                  {/* A free ad goes to every diffuseur with no view count: its
+                      member only needs to end it once it has done its job. */}
+                  {c.isFreeAd && c.status === 'active' && (
+                    <motion.button
+                      whileTap={{ scale: 0.97 }}
+                      onClick={() => setEnding(c)}
+                      disabled={acting === c._id}
+                      className="flex-1 border border-border text-gray-700 rounded-xl py-2.5 text-sm font-medium"
+                    >
+                      Terminer l'annonce
+                    </motion.button>
+                  )}
+                  {!c.isFreeAd && c.status === 'active' && (
                     <>
                       <motion.button
                         whileTap={{ scale: 0.97 }}
@@ -666,11 +702,11 @@ function AdsNetworkAnnonceur() {
                       </motion.button>
                       <motion.button
                         whileTap={{ scale: 0.97 }}
-                        onClick={() => (c.isFreeAd ? setEnding(c) : setClosing(c))}
+                        onClick={() => setClosing(c)}
                         disabled={acting === c._id}
                         className="px-4 border border-border text-gray-600 rounded-xl py-2.5 text-sm"
                       >
-                        {c.isFreeAd ? 'Terminer' : 'Clôturer'}
+                        Clôturer
                       </motion.button>
                     </>
                   )}
@@ -684,16 +720,18 @@ function AdsNetworkAnnonceur() {
                       >
                         {acting === c._id ? 'Relance…' : 'Relancer la campagne'}
                       </motion.button>
-                      <motion.button
-                        whileTap={{ scale: 0.97 }}
-                        onClick={() => setDetail(c)}
-                        className="px-4 border border-gray-200 text-[#115CF6] rounded-xl py-2.5 text-sm"
-                      >
-                        <HugeiconsIcon icon={UserGroupIcon} size={13} />
-                      </motion.button>
+                      {!c.isFreeAd && (
+                        <motion.button
+                          whileTap={{ scale: 0.97 }}
+                          onClick={() => setDetail(c)}
+                          className="px-4 border border-gray-200 text-[#115CF6] rounded-xl py-2.5 text-sm"
+                        >
+                          <HugeiconsIcon icon={UserGroupIcon} size={13} />
+                        </motion.button>
+                      )}
                     </>
                   )}
-                  {(c.status === 'completed' || c.status === 'banked') && (
+                  {!c.isFreeAd && (c.status === 'completed' || c.status === 'banked') && (
                     <motion.button
                       whileTap={{ scale: 0.97 }}
                       onClick={() => setDetail(c)}
