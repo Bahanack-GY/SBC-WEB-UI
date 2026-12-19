@@ -39,6 +39,11 @@ interface Campaign {
   creditApplied?: number;
   balanceApplied?: number;
   mobileMoneyPaid?: number;
+  /** A free « annonce solidaire »: nothing to pay, ended by « Terminer l'annonce ». */
+  isFreeAd?: boolean;
+  freeAdCategory?: 'avis_de_recherche' | 'collecte_sante' | 'autre_solidaire';
+  /** The SBC band the server adds to a free ad's creative; a video's is made in the background. */
+  watermark?: { status: 'pending' | 'ready' | 'failed' };
   progress: {
     uniqueViewsDelivered: number;
     targetUniqueViews: number;
@@ -84,6 +89,12 @@ const STATUS_STYLES: Record<CampaignStatus, string> = {
 
 const formatFCFA = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} F`;
 
+const FREE_AD_LABELS: Record<NonNullable<Campaign['freeAdCategory']>, string> = {
+  avis_de_recherche: 'Avis de recherche',
+  collecte_sante: 'Collecte pour un malade',
+  autre_solidaire: 'Cause solidaire',
+};
+
 /** What the annonceur still has to pay: a campaign moves only once fully paid. */
 const remainingToPay = (c: Campaign) =>
   Math.max(0, c.amountPaid - (c.creditApplied ?? 0) - (c.balanceApplied ?? 0) - (c.mobileMoneyPaid ?? 0));
@@ -106,6 +117,7 @@ function AdsNetworkAnnonceur() {
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<Campaign | null>(null);
   const [closing, setClosing] = useState<Campaign | null>(null);
+  const [ending, setEnding] = useState<Campaign | null>(null);
   const [payChoice, setPayChoice] = useState<Campaign | null>(null);
   const { user, refreshUser, logout } = useAuth();
   const isMember = useIsMember();
@@ -176,6 +188,22 @@ function AdsNetworkAnnonceur() {
         return;
       }
       setClosing(null);
+      refetch();
+    } finally {
+      setActing(null);
+    }
+  };
+
+  const handleEndFreeAd = async (c: Campaign) => {
+    setActing(c._id);
+    setError(null);
+    try {
+      const res = await sbcApiService.endFreeAd(c._id);
+      if (!res.isSuccessByStatusCode) {
+        setError(res.body?.message || "L'opération a échoué.");
+        return;
+      }
+      setEnding(null);
       refetch();
     } finally {
       setActing(null);
@@ -311,6 +339,14 @@ function AdsNetworkAnnonceur() {
           </motion.button>
         </div>
 
+        <button
+          onClick={() => navigate('/ads-network/annonce-solidaire')}
+          className="w-full text-left bg-blue-50 border border-border rounded-xl p-3 mt-3 text-sm text-blue-900"
+        >
+          <span className="font-medium">Avis de recherche, collecte pour un malade ?</span>{' '}
+          Créez une annonce solidaire gratuite →
+        </button>
+
         {error && (
           <div className="bg-red-50 border border-border rounded-xl p-3 text-sm text-red-800 mt-3">{error}</div>
         )}
@@ -387,6 +423,12 @@ function AdsNetworkAnnonceur() {
             >
               Créer ma première annonce
             </motion.button>
+            <button
+              onClick={() => navigate('/ads-network/annonce-solidaire')}
+              className="block mx-auto text-sm text-primary font-medium mt-3"
+            >
+              Ou une annonce solidaire gratuite
+            </button>
           </motion.div>
         ) : (
           <div className="space-y-3 mt-5">
@@ -413,7 +455,13 @@ function AdsNetworkAnnonceur() {
                         {STATUS_LABELS[c.status]}
                       </span>
                     </div>
-                    <p className="text-sm font-bold text-primary mt-0.5">{formatFCFA(c.amountPaid)}</p>
+                    {c.isFreeAd ? (
+                      <p className="text-xs font-semibold text-primary mt-0.5">
+                        Annonce solidaire gratuite{c.freeAdCategory ? ` · ${FREE_AD_LABELS[c.freeAdCategory]}` : ''}
+                      </p>
+                    ) : (
+                      <p className="text-sm font-bold text-primary mt-0.5">{formatFCFA(c.amountPaid)}</p>
+                    )}
 
                     {(c.status === 'active' || c.status === 'paused' || c.status === 'completed' || c.status === 'banked') && (
                       <>
@@ -464,7 +512,20 @@ function AdsNetworkAnnonceur() {
 
                 {c.status === 'pending_review' && (
                   <p className="text-xs text-amber-700 bg-amber-50 border border-border rounded-xl p-2 mt-3">
-                    Notre équipe relit votre annonce. Vous pourrez payer dès qu'elle sera validée.
+                    {c.isFreeAd
+                      ? 'Notre équipe relit votre annonce solidaire. Elle sera proposée aux diffuseurs dès sa validation.'
+                      : "Notre équipe relit votre annonce. Vous pourrez payer dès qu'elle sera validée."}
+                  </p>
+                )}
+
+                {c.isFreeAd && c.watermark?.status === 'pending' && (
+                  <p className="text-xs text-blue-800 bg-blue-50 border border-border rounded-xl p-2 mt-3">
+                    Le bandeau SBC est en cours d'ajout sur votre vidéo (une à deux minutes).
+                  </p>
+                )}
+                {c.isFreeAd && c.watermark?.status === 'failed' && (c.status === 'pending_review' || c.status === 'rejected') && (
+                  <p className="text-xs text-red-800 bg-red-50 border border-border rounded-xl p-2 mt-3">
+                    Le bandeau SBC n'a pas pu être ajouté à ce fichier. Modifiez l'annonce avec une autre image ou vidéo.
                   </p>
                 )}
 
@@ -550,7 +611,15 @@ function AdsNetworkAnnonceur() {
                   {/* Editing stays open right through diffusion: a live campaign
                       can still have its ciblage widened when it turns out the
                       audience cannot deliver the views bought. */}
-                  {['draft', 'rejected', 'paid', 'active', 'paused'].includes(c.status) && (
+                  {c.isFreeAd && ['pending_review', 'rejected'].includes(c.status) && (
+                    <button
+                      onClick={() => navigate(`/ads-network/annonce-solidaire/${c._id}/modifier`)}
+                      className="px-4 border border-border text-gray-700 rounded-xl py-2.5 text-sm"
+                    >
+                      Modifier
+                    </button>
+                  )}
+                  {!c.isFreeAd && ['draft', 'rejected', 'paid', 'active', 'paused'].includes(c.status) && (
                     <button
                       onClick={() => navigate(`/ads-network/annonceur/campagne/${c._id}/modifier`)}
                       className="px-4 border border-border text-gray-700 rounded-xl py-2.5 text-sm"
@@ -558,7 +627,7 @@ function AdsNetworkAnnonceur() {
                       {c.status === 'active' || c.status === 'paused' ? 'Modifier le ciblage' : 'Modifier'}
                     </button>
                   )}
-                  {(c.status === 'active' || c.status === 'paused') && !c.pendingMedia && (
+                  {!c.isFreeAd && (c.status === 'active' || c.status === 'paused') && !c.pendingMedia && (
                     <button
                       onClick={() => pickReplacement(c)}
                       disabled={acting === c._id}
@@ -569,7 +638,7 @@ function AdsNetworkAnnonceur() {
                   )}
                   {/* Paid once is paid: a refusal that was already paid for goes
                       back to validation from the edit screen, not through here. */}
-                  {(c.status === 'draft' || (c.status === 'rejected' && !c.paidAt)) && (
+                  {!c.isFreeAd && (c.status === 'draft' || (c.status === 'rejected' && !c.paidAt)) && (
                     <button
                       onClick={() => handlePay(c)}
                       disabled={acting === c._id}
@@ -597,11 +666,11 @@ function AdsNetworkAnnonceur() {
                       </motion.button>
                       <motion.button
                         whileTap={{ scale: 0.97 }}
-                        onClick={() => setClosing(c)}
+                        onClick={() => (c.isFreeAd ? setEnding(c) : setClosing(c))}
                         disabled={acting === c._id}
                         className="px-4 border border-border text-gray-600 rounded-xl py-2.5 text-sm"
                       >
-                        Clôturer
+                        {c.isFreeAd ? 'Terminer' : 'Clôturer'}
                       </motion.button>
                     </>
                   )}
@@ -761,6 +830,48 @@ function AdsNetworkAnnonceur() {
                   className="flex-1 bg-red-600 text-white rounded-xl py-3 text-sm font-medium disabled:bg-gray-400"
                 >
                   {acting === closing._id ? 'Clôture…' : 'Clôturer définitivement'}
+                </motion.button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {ending && (
+          <motion.div
+            className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            onClick={() => acting !== ending._id && setEnding(null)}
+          >
+            <motion.div
+              className="bg-white w-full max-w-md rounded-3xl p-5"
+              initial={{ scale: 0.92, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.92, opacity: 0 }}
+              transition={{ type: 'spring', damping: 24, stiffness: 320 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h2 className="font-bold text-lg text-gray-900">Terminer « {ending.title} » ?</h2>
+              <p className="text-sm text-gray-600 mt-2">
+                L'annonce n'est plus proposée aux diffuseurs. Ceux qui l'ont déjà publiée ne la retirent pas
+                de leur statut, qui expire de lui-même en 24 h. À faire dès que la personne est retrouvée
+                ou que la collecte est bouclée.
+              </p>
+              <div className="flex gap-2 mt-5">
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => setEnding(null)}
+                  disabled={acting === ending._id}
+                  className="flex-1 border border-border text-gray-700 rounded-xl py-3 text-sm font-medium"
+                >
+                  Garder en diffusion
+                </motion.button>
+                <motion.button
+                  whileTap={{ scale: 0.97 }}
+                  onClick={() => handleEndFreeAd(ending)}
+                  disabled={acting === ending._id}
+                  className="flex-1 bg-primary text-white rounded-xl py-3 text-sm font-medium disabled:bg-gray-400"
+                >
+                  {acting === ending._id ? 'Un instant…' : "Terminer l'annonce"}
                 </motion.button>
               </div>
             </motion.div>

@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from '@hugeicons/react';
-import { ArrowRight01Icon, Megaphone01Icon, Share08Icon, Tick02Icon } from '@hugeicons/core-free-icons';
+import { ArrowRight01Icon, CharityIcon, Megaphone01Icon, Share08Icon, Tick02Icon } from '@hugeicons/core-free-icons';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { AdsScreen, AdsCardSkeleton, adsItemMotion } from '../components/ads/AdsScreen';
@@ -80,6 +80,27 @@ function AdsNetwork() {
                     ))}
                 </div>
             )}
+
+            {/* Rufus, 2026-12-19: free ads for an avis de recherche or a collecte for
+                a sick person. Open to anyone: no role to take first. */}
+            <motion.button
+                onClick={() => navigate('/ads-network/annonce-solidaire')}
+                {...adsItemMotion(2)}
+                whileTap={{ scale: 0.98 }}
+                className="w-full text-left bg-white border border-border rounded-2xl p-5 mt-4"
+            >
+                <div className="flex items-center gap-3 text-gray-900">
+                    <HugeiconsIcon icon={CharityIcon} size={22} className="text-primary" />
+                    <span className="font-semibold text-lg">Annonce solidaire gratuite</span>
+                </div>
+                <p className="text-sm text-gray-600 mt-2">
+                    Un avis de recherche, une collecte pour un malade : les diffuseurs SBC la partagent
+                    gratuitement sur leur statut WhatsApp, après validation par notre équipe.
+                </p>
+                <span className="inline-flex items-center gap-2 text-sm mt-3 font-medium text-primary">
+                    Créer une annonce <HugeiconsIcon icon={ArrowRight01Icon} size={12} />
+                </span>
+            </motion.button>
 
             <div className="bg-white border border-border rounded-2xl p-4 mt-5 text-sm text-gray-600">
                 <p className="font-medium text-gray-900 mb-1">Vous pouvez tenir les deux rôles.</p>
