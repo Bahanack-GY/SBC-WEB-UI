@@ -13,25 +13,11 @@ import { pageFade, headerDrop, listContainer, listItem } from '../utils/motion';
 
 const MIN_AMOUNT = 6000;
 
-/** Countries SBC operates in. Targeting is optional; empty means every country. */
 import { baseInterestOptions, getInterestDisplayValue } from './ModifierLeProfil';
 import { removeAccents } from '../utils/apiHelpers';
+import { ADS_COUNTRIES as COUNTRIES } from '../utils/adsCountries';
 
-const COUNTRIES = [
-  { code: 'CM', label: 'Cameroun' },
-  { code: 'CI', label: "Côte d'Ivoire" },
-  { code: 'SN', label: 'Sénégal' },
-  { code: 'BJ', label: 'Bénin' },
-  { code: 'TG', label: 'Togo' },
-  { code: 'BF', label: 'Burkina Faso' },
-  { code: 'ML', label: 'Mali' },
-  { code: 'NE', label: 'Niger' },
-  { code: 'GA', label: 'Gabon' },
-  { code: 'CD', label: 'RD Congo' },
-  { code: 'CG', label: 'Congo' },
-  { code: 'GN', label: 'Guinée' },
-  { code: 'TD', label: 'Tchad' },
-];
+
 
 /**
  * Create a campaign, then send it to moderation.

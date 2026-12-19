@@ -68,6 +68,7 @@ import AdsNetworkDiffuseur from './pages/AdsNetworkDiffuseur'
 import AdsNetworkAnnonceurOnboarding from './pages/AdsNetworkAnnonceurOnboarding'
 import AdsNetworkAnnonceur from './pages/AdsNetworkAnnonceur'
 import AdsNetworkCampaignForm from './pages/AdsNetworkCampaignForm'
+import AdsNetworkFreeAdForm from './pages/AdsNetworkFreeAdForm'
 import InvestHome from './pages/invest/InvestHome'
 import InvestAccount from './pages/invest/InvestAccount'
 import InvestPortfolio from './pages/invest/InvestPortfolio'
@@ -433,6 +434,9 @@ function AppContent() {
             {/* Same form, prefilled. What it lets you change depends on the status. */}
             <Route path="/ads-network/annonceur/campagne/:id/modifier" element={<AdsNetworkCampaignForm />} />
             <Route path="/ads-network/annonceur" element={<AdsNetworkAnnonceur />} />
+            {/* Free « annonce solidaire » (avis de recherche, collecte): a login, nothing to pay. */}
+            <Route path="/ads-network/annonce-solidaire" element={<AdsNetworkFreeAdForm />} />
+            <Route path="/ads-network/annonce-solidaire/:id/modifier" element={<AdsNetworkFreeAdForm />} />
           </Route>
         </Route>
 
