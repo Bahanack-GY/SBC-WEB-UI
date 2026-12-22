@@ -134,6 +134,13 @@
   ol.countries { columns: 2; column-gap: 28px; padding-left: 22px; margin: 0; }
   .callout { background: var(--primary-soft); border-radius: 14px; padding: 14px 16px; color: var(--ink); }
   .faq h3 { margin-top: 20px; }
+  .docs { list-style: none; margin: 4px 0 12px; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .docs li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--line); }
+  .docs li:first-child { border-top: 0; }
+  .docs .doc-text { flex: 1; min-width: 0; }
+  .docs strong { display: block; color: var(--ink); }
+  .docs .note { display: block; }
+  .docs .dl { flex-shrink: 0; font-size: 14px; font-weight: 600; text-decoration: none; background: var(--primary-soft); padding: 8px 12px; border-radius: 10px; white-space: nowrap; }
   footer { margin-top: 44px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-3); }
   footer .links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; }
   @media (max-width: 560px) {
@@ -390,6 +397,22 @@
     <section id="documents">
       <h2>19. Documents officiels</h2>
       <p>Les principaux documents de référence comprennent les <a href="/conditions">conditions générales d'utilisation</a>, la <a href="/confidentialite">politique de confidentialité</a> et les <a href="/mentions-legales">mentions légales</a> publiées par SBC.</p>
+      <h3 id="documents-benin">Documents du Bénin</h3>
+      <p>Documents officiels de SBC au Bénin, à télécharger :</p>
+      <ul class="docs">
+        <li>
+          <span class="doc-text"><strong>Extrait du registre du commerce (RCCM)</strong><span class="note">Greffe du tribunal de commerce de Cotonou, RB/PNO/25/A/113290, immatriculation du 20 mars 2025 · PDF, 1,1 Mo</span></span>
+          <a class="dl" href="/centre-information/documents/sbc-benin-registre-du-commerce.pdf" type="application/pdf" download>Télécharger</a>
+        </li>
+        <li>
+          <span class="doc-text"><strong>Annonce légale</strong><span class="note">Immatriculation de Sniper Business Center au registre du commerce de Cotonou, 20 mars 2025 · PDF, 1 Mo</span></span>
+          <a class="dl" href="/centre-information/documents/sbc-benin-annonce-legale.pdf" type="application/pdf" download>Télécharger</a>
+        </li>
+        <li>
+          <span class="doc-text"><strong>Décision de l'APDP</strong><span class="note">Autorité de protection des données personnelles, délibération n° 2026-523/AT/APDP/DST/SC du 27 août 2026 · PDF, 1 Mo</span></span>
+          <a class="dl" href="/centre-information/documents/sbc-benin-decision-apdp.pdf" type="application/pdf" download>Télécharger</a>
+        </li>
+      </ul>
       <p>Le présent document a pour objectif de centraliser les informations de fonctionnement de la plateforme dans un format facilement consultable.</p>
       <p>Site officiel : <a href="https://sniperbuisnesscenter.com/">https://sniperbuisnesscenter.com/</a></p>
     </section>
