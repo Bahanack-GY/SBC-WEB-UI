@@ -46,16 +46,17 @@ export function deriveRelanceState(s: RelanceStateInput): RelanceState {
   return 'running';
 }
 
-/** How many filleuls a number of email credits carries through all 7 days. */
-export const filleulsCovered = (emailCredits: number) =>
-  Math.max(0, Math.floor(emailCredits / EMAILS_PER_FILLEUL));
+/** How many filleuls a number of email credits carries through their messages (7 by default). */
+export const filleulsCovered = (emailCredits: number, perFilleul: number = EMAILS_PER_FILLEUL) =>
+  Math.max(0, Math.floor(emailCredits / perFilleul));
 
 /** How many filleuls a number of SMS credits carries through the sequence. */
 export const filleulsCoveredBySms = (smsCredits: number) =>
   Math.max(0, Math.floor(smsCredits / SMS_PER_FILLEUL));
 
-/** Credits a campaign needs to take every chosen filleul through 7 days. */
-export const creditsNeeded = (filleuls: number) => Math.max(0, filleuls) * EMAILS_PER_FILLEUL;
+/** Credits a campaign needs to send every chosen filleul their messages (7 by default). */
+export const creditsNeeded = (filleuls: number, perFilleul: number = EMAILS_PER_FILLEUL) =>
+  Math.max(0, filleuls) * perFilleul;
 
 // ---------------------------------------------------------------------------
 // The 7-day journey
@@ -189,8 +190,35 @@ export interface OwnMessage {
   text: string;
 }
 
+/**
+ * Who a campaign is for. SBC's 7 messages (and the SMS) ask the filleul to
+ * pay, so a campaign for filleuls who have paid, or for everyone, sends only
+ * the parrain's own messages, by email (Rufus, 2026-12-23: « relancer les
+ * béninois pour la communication »).
+ */
+export type CampaignAudience = 'unpaid' | 'paid' | 'all';
+
+export const AUDIENCE_OPTIONS: Array<{ value: CampaignAudience; label: string }> = [
+  { value: 'unpaid', label: 'Pas encore payé' },
+  { value: 'paid', label: 'Déjà payé' },
+  { value: 'all', label: 'Tous' },
+];
+
+const SUBSCRIPTION_STATUS = { unpaid: 'non-subscribed', paid: 'subscribed', all: 'all' } as const;
+
+export const ownMessagesOnly = (draft: Pick<CampaignDraft, 'audience'>) => draft.audience !== 'unpaid';
+
+/** The days the parrain wrote something for. */
+export const writtenDays = (draft: Pick<CampaignDraft, 'ownMessages'>) =>
+  Object.entries(draft.ownMessages ?? {}).filter(([, m]) => m?.text.trim()).map(([d]) => Number(d));
+
+/** Emails each filleul gets: the written days for own-messages campaigns (at least 1), else 7. */
+export const messagesPerFilleul = (draft: Pick<CampaignDraft, 'audience' | 'ownMessages'>) =>
+  ownMessagesOnly(draft) ? Math.max(1, writtenDays(draft).length) : EMAILS_PER_FILLEUL;
+
 export interface CampaignDraft {
   name: string;
+  audience: CampaignAudience;
   period: PeriodPreset;
   customDates?: { from?: string; to?: string };
   countries: string[];
@@ -203,15 +231,30 @@ export interface CampaignDraft {
   withSms: boolean;
 }
 
-export const DEFAULT_CAMPAIGN_DRAFT: CampaignDraft = { name: '', period: '3m', countries: [], skipAlreadyInRelance: true, fitBudget: true, withSms: true };
+export const DEFAULT_CAMPAIGN_DRAFT: CampaignDraft = { name: '', audience: 'unpaid', period: '3m', countries: [], skipAlreadyInRelance: true, fitBudget: true, withSms: true };
+
+/**
+ * How many filleuls the credits cover after a month of relance des nouveaux,
+ * which keeps running alongside. The server answers for 7 messages each.
+ */
+export const affordableFilleuls = (
+  budget: { emailBalance: number; reservedForNew: number },
+  perFilleul: number = EMAILS_PER_FILLEUL,
+) => filleulsCovered(budget.emailBalance - budget.reservedForNew, perFilleul);
 
 /**
  * How many filleuls a campaign will reach: everyone matching, or — when the
- * parrain keeps to their budget — what the credits cover after a month of
- * relance des nouveaux, which keeps running alongside.
+ * parrain keeps to their budget — what the credits cover.
  */
-export const campaignReach = (count: number, budget: { maxTargets: number } | undefined, fitBudget: boolean) =>
-  fitBudget && budget && count > budget.maxTargets ? budget.maxTargets : count;
+export const campaignReach = (
+  count: number,
+  budget: { emailBalance: number; reservedForNew: number } | undefined,
+  fitBudget: boolean,
+  perFilleul: number = EMAILS_PER_FILLEUL,
+) => {
+  const max = budget ? affordableFilleuls(budget, perFilleul) : Infinity;
+  return fitBudget && count > max ? max : count;
+};
 
 /** The filter the campaign preview and creation both use. */
 export function campaignFilter(draft: CampaignDraft, now: Date = new Date()) {
@@ -219,9 +262,7 @@ export function campaignFilter(draft: CampaignDraft, now: Date = new Date()) {
     ...periodToRange(draft.period, now, draft.customDates),
     ...(draft.countries.length ? { countries: draft.countries } : {}),
     excludeCurrentTargets: draft.skipAlreadyInRelance,
-    // A campaign de relance is for filleuls who haven't paid. The old page also
-    // offered "Abonnés", which re-contacted people who had already paid.
-    subscriptionStatus: 'non-subscribed' as const,
+    subscriptionStatus: SUBSCRIPTION_STATUS[draft.audience ?? 'unpaid'],
   };
 }
 
@@ -250,7 +291,8 @@ export function buildCampaignPayload(draft: CampaignDraft, now: Date = new Date(
     type: 'filtered',
     targetFilter: { ...campaignFilter(draft, now), ...(maxTargets ? { maxTargets } : {}) },
     // The sender sends a campaign's SMS only when it was created with them.
-    channel: draft.withSms ? 'both' : 'email',
+    // The SMS ask to pay: never for own-messages campaigns.
+    channel: draft.withSms && !ownMessagesOnly(draft) ? 'both' : 'email',
     ...(customMessages.length ? { customMessages } : {}),
   } as CreateCampaignRequest;
 }

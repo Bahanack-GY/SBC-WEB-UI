@@ -6,11 +6,14 @@ import {
   creditsNeeded,
   dayLabel,
   defaultCampaignName,
+  DEFAULT_CAMPAIGN_DRAFT,
   deriveRelanceState,
   filleulsCovered,
   frenchError,
   journeyBuckets,
+  messagesPerFilleul,
   nextMessageLabel,
+  ownMessagesOnly,
   periodToRange,
   type CampaignDraft,
 } from './relance';
@@ -136,7 +139,7 @@ describe('campaigns', () => {
   // Sterling: relancing older filleuls follows the budget, and relance des
   // nouveaux keeps running alongside (the server keeps a month of it back).
   it('reaches what the budget covers when the parrain keeps to it, everyone otherwise', () => {
-    const budget = { maxTargets: 120 };
+    const budget = { emailBalance: 1000, reservedForNew: 160 }; // 840 left: 120 filleuls × 7
     expect(campaignReach(300, budget, true)).toBe(120);
     expect(campaignReach(300, budget, false)).toBe(300);
     expect(campaignReach(80, budget, true)).toBe(80);
@@ -164,5 +167,33 @@ describe('SMS credits in filleuls', () => {
   it('counts a filleul as 8 SMS — day 0 plus the 7 days', async () => {
     const { filleulsCoveredBySms } = await import('./relance');
     expect(filleulsCoveredBySms(250)).toBe(31);
+  });
+});
+
+describe('campaigns for filleuls who have paid (Rufus, 2026-12-23)', () => {
+  const now = new Date('2026-12-23T10:00:00Z');
+  const base = { ...DEFAULT_CAMPAIGN_DRAFT, withSms: true };
+
+  it('asks for the paid, everyone or unpaid filleuls', () => {
+    expect(campaignFilter({ ...base, audience: 'paid' }, now).subscriptionStatus).toBe('subscribed');
+    expect(campaignFilter({ ...base, audience: 'all' }, now).subscriptionStatus).toBe('all');
+    expect(campaignFilter(base, now).subscriptionStatus).toBe('non-subscribed');
+  });
+
+  it('sends own messages by email only, and counts only the written days', () => {
+    const draft = { ...base, audience: 'paid' as const, ownMessages: { 1: { subject: '', text: 'Bonjour' }, 3: { subject: '', text: 'Rappel' }, 2: { subject: '', text: ' ' } } };
+    expect(ownMessagesOnly(draft)).toBe(true);
+    expect(buildCampaignPayload(draft, now).channel).toBe('email');
+    expect(messagesPerFilleul(draft)).toBe(2);
+    expect(messagesPerFilleul({ ...draft, ownMessages: undefined })).toBe(1);
+    expect(messagesPerFilleul(base)).toBe(7);
+    expect(buildCampaignPayload(base, now).channel).toBe('both');
+  });
+
+  it('a one-message campaign reaches seven times more filleuls for the same credits', () => {
+    const budget = { emailBalance: 1000, reservedForNew: 160 };
+    expect(campaignReach(1000, budget, true)).toBe(120);
+    expect(campaignReach(1000, budget, true, 1)).toBe(840);
+    expect(creditsNeeded(840, 1)).toBe(840);
   });
 });

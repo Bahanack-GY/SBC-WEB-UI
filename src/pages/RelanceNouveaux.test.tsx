@@ -154,7 +154,7 @@ describe('Relance des nouveaux', () => {
 
   it('says how many older filleuls are waiting, and how many the credits cover', async () => {
     api.relancePreviewFilters.mockResolvedValue(ok({
-      totalCount: 312, sampleUsers: [], budget: { emailBalance: 3000, reservedForNew: 140, maxTargets: 122 },
+      totalCount: 312, sampleUsers: [], budget: { emailBalance: 3000, reservedForNew: 2146, maxTargets: 122 },
     }));
     renderPage(<RelanceNouveaux />);
     expect(await screen.findByText('312 non payés (3 mois) · 122 avec vos crédits')).toBeInTheDocument();
