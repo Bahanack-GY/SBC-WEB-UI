@@ -9,8 +9,9 @@ import { sbcApiService } from '../../services/SBCApiService';
 import { handleApiResponse } from '../../utils/apiHelpers';
 import { allCountries } from '../../utils/countriesData';
 import {
-  buildCampaignPayload, campaignFilter, campaignReach, creditsNeeded, defaultCampaignName, DEFAULT_CAMPAIGN_DRAFT, filleulsCovered,
-  frenchErrorFrom, MESSAGE_VARIABLES, PERIOD_OPTIONS, RELANCE_DAYS, type CampaignDraft, type OwnMessage,
+  affordableFilleuls, AUDIENCE_OPTIONS, buildCampaignPayload, campaignFilter, campaignReach, creditsNeeded, defaultCampaignName,
+  DEFAULT_CAMPAIGN_DRAFT, filleulsCovered, frenchErrorFrom, MESSAGE_VARIABLES, messagesPerFilleul, ownMessagesOnly, PERIOD_OPTIONS,
+  RELANCE_DAYS, writtenDays as daysWritten, type CampaignAudience, type CampaignDraft, type OwnMessage,
 } from '../../utils/relance';
 import type { CampaignBudget } from '../../types/relance';
 
@@ -21,9 +22,10 @@ const foldAccents = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu,
 /**
  * A campagne de relance in three steps. The old wizard had four, 57 country
  * chips, a channel choice and a "combien de contacts / à partir de #" slicer
- * the server ignored, an "Abonnés" option that re-contacted people who had
- * already paid, and required an English copy of every message — silently
- * dropping any day without one.
+ * the server ignored, and required an English copy of every message — silently
+ * dropping any day without one. Its "Abonnés" option sent paid filleuls SBC's
+ * "pay now" messages; filleuls who have paid are back (Rufus, 2026-12-23), with
+ * the parrain's own messages only.
  */
 export function CampaignWizard({
   open, onClose, emailBalance, onLaunched, sms = 'none', initialDraft,
@@ -133,10 +135,15 @@ export function CampaignWizard({
     }));
 
   const current = draft.ownMessages?.[day] ?? { subject: '', text: '' };
-  const writtenDays = Object.entries(draft.ownMessages ?? {}).filter(([, m]) => m?.text.trim()).map(([d]) => Number(d));
+  const writtenDays = daysWritten(draft);
+  // Paid filleuls (or everyone) get only the parrain's own messages, by email.
+  const ownOnly = ownMessagesOnly(draft);
+  const writesOwn = ownMode || ownOnly;
+  const perFilleul = messagesPerFilleul(draft);
 
-  const reach = campaignReach(count ?? 0, budget, draft.fitBudget);
-  const overBudget = !!budget && (count ?? 0) > budget.maxTargets;
+  const maxTargets = budget ? affordableFilleuls(budget, perFilleul) : 0;
+  const reach = campaignReach(count ?? 0, budget, draft.fitBudget, perFilleul);
+  const overBudget = !!budget && (count ?? 0) > maxTargets;
 
   const preview = async () => {
     try {
@@ -146,6 +153,7 @@ export function CampaignWizard({
         messageTemplate: { fr: current.text, en: current.text },
         recipientName: 'Marie',
         referrerName: 'Vous',
+        showProgress: !ownOnly,
       }));
       setPreviewHtml(typeof data === 'string' ? data : data?.html ?? '');
     } catch (err) {
@@ -158,9 +166,9 @@ export function CampaignWizard({
     setLaunchError(null);
     try {
       const payload = buildCampaignPayload(
-        { ...(ownMode ? draft : { ...draft, ownMessages: undefined }), withSms: sms === 'ready' && draft.withSms },
+        { ...(writesOwn ? draft : { ...draft, ownMessages: undefined }), withSms: sms === 'ready' && draft.withSms },
         new Date(),
-        draft.fitBudget && overBudget ? budget!.maxTargets : undefined,
+        draft.fitBudget && overBudget ? maxTargets : undefined,
       );
       const created = handleApiResponse(await sbcApiService.relanceCreateCampaign(payload));
       const id = created?._id;
@@ -174,10 +182,16 @@ export function CampaignWizard({
     }
   };
 
-  const needed = creditsNeeded(reach);
+  const needed = creditsNeeded(reach, perFilleul);
   const enough = emailBalance >= needed;
   const canNext0 = !counting && reach > 0;
-  const canNext1 = !ownMode || writtenDays.length > 0;
+  // Own messages start on J1; later days are optional and gaps are skipped.
+  const canNext1 = ownOnly ? writtenDays.includes(1) : !ownMode || writtenDays.length > 0;
+  const countLabel: Record<CampaignAudience, string> = {
+    unpaid: 'filleuls non payés correspondent',
+    paid: 'filleuls qui ont payé correspondent',
+    all: 'filleuls correspondent',
+  };
 
   return (
     <AnimatePresence>
@@ -247,6 +261,25 @@ export function CampaignWizard({
                   </div>
                 ) : step === 0 ? (
                   <>
+                    <section>
+                      <h3 className="text-sm font-semibold text-ink">Filleuls</h3>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {AUDIENCE_OPTIONS.map(o => (
+                          <button
+                            key={o.value}
+                            onClick={() => setDraft(d => ({ ...d, audience: o.value }))}
+                            aria-pressed={draft.audience === o.value}
+                            className={`h-9 px-3.5 rounded-pill text-sm font-medium border transition-colors ${draft.audience === o.value ? 'bg-primary text-white border-primary' : 'bg-surface text-ink-2 border-border'}`}
+                          >
+                            {o.label}
+                          </button>
+                        ))}
+                      </div>
+                      {ownOnly && (
+                        <p className="mt-2 text-xs text-ink-3">Vous écrivez le message : ceux de SBC demandent de payer.</p>
+                      )}
+                    </section>
+
                     <section>
                       <h3 className="text-sm font-semibold text-ink">Inscrits pendant</h3>
                       <div className="mt-2 flex flex-wrap gap-2">
@@ -361,7 +394,7 @@ export function CampaignWizard({
                             <CountUp value={count ?? 0} />
                           </div>
                           <div className="text-sm text-ink-2">
-                            {count === 0 ? "filleul non payé ne correspond. Élargissez la période." : 'filleuls non payés correspondent'}
+                            {count === 0 ? 'Aucun filleul ne correspond. Élargissez la période.' : countLabel[draft.audience]}
                           </div>
                           {sample.length > 0 && (
                             <div className="mt-1 text-xs text-ink-3 truncate">Dont {sample.join(', ')}…</div>
@@ -370,13 +403,13 @@ export function CampaignWizard({
                             <div className="mt-3 pt-3 border-t border-primary/20 flex items-center gap-3">
                               <div className="flex-1 min-w-0">
                                 <div className="text-sm font-semibold text-ink">
-                                  {budget!.maxTargets > 0
-                                    ? `Selon vos crédits : ${budget!.maxTargets} les plus récents`
+                                  {maxTargets > 0
+                                    ? `Selon vos crédits : ${maxTargets} les plus récents`
                                     : `Vos ${Math.min(budget!.reservedForNew, emailBalance)} crédits vont à vos nouveaux filleuls`}
                                 </div>
                                 {budget!.reservedForNew > 0 && (
                                   <div className="text-xs text-ink-3">
-                                    {budget!.maxTargets > 0
+                                    {maxTargets > 0
                                       ? `${Math.min(budget!.reservedForNew, emailBalance)} crédits gardés pour la relance des nouveaux`
                                       : 'Désactivez pour les utiliser dans cette campagne.'}
                                   </div>
@@ -397,7 +430,11 @@ export function CampaignWizard({
                   </>
                 ) : step === 1 ? (
                   <>
-                    {[false, true].map(own => (
+                    {ownOnly ? (
+                      <p className="p-4 rounded-card bg-primary-soft text-sm text-ink">
+                        Écrivez au moins le message du J1. Seuls les jours écrits sont envoyés, un par jour, par email.
+                      </p>
+                    ) : [false, true].map(own => (
                       <button
                         key={String(own)}
                         onClick={() => setOwnMode(own)}
@@ -415,7 +452,7 @@ export function CampaignWizard({
                       </button>
                     ))}
 
-                    {sms === 'ready' && (
+                    {sms === 'ready' && !ownOnly && (
                       <section className="flex items-center gap-3 p-4 rounded-tile bg-surface border border-border">
                         <div className="flex-1 text-sm font-medium text-ink">Aussi par SMS (+237)</div>
                         <Switch
@@ -425,11 +462,11 @@ export function CampaignWizard({
                         />
                       </section>
                     )}
-                    {sms === 'off' && (
+                    {sms === 'off' && !ownOnly && (
                       <p className="text-xs text-ink-3">Pour envoyer aussi des SMS, active-les sur la page Relance.</p>
                     )}
 
-                    {ownMode && (
+                    {writesOwn && (
                       <section className="space-y-3">
                         <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Jour du message">
                           {Array.from({ length: RELANCE_DAYS }, (_, i) => i + 1).map(d => (
@@ -489,9 +526,9 @@ export function CampaignWizard({
                     <section className="rounded-card bg-surface border border-border divide-y divide-border">
                       {[
                         ['Filleuls relancés', <CountUp key="c" value={reach} />],
-                        ['Messages par filleul', `${RELANCE_DAYS}, un par jour`],
-                        ['Messages', ownMode ? `Les vôtres (${writtenDays.length} jour${writtenDays.length > 1 ? 's' : ''}) + SBC` : 'Ceux de SBC'],
-                        ...(sms === 'ready' ? [['SMS', draft.withSms ? 'Oui (+237)' : 'Non']] : []),
+                        ['Messages par filleul', perFilleul === 1 ? '1' : `${perFilleul}, un par jour`],
+                        ['Messages', ownOnly ? 'Les vôtres' : ownMode ? `Les vôtres (${writtenDays.length} jour${writtenDays.length > 1 ? 's' : ''}) + SBC` : 'Ceux de SBC'],
+                        ...(sms === 'ready' && !ownOnly ? [['SMS', draft.withSms ? 'Oui (+237)' : 'Non']] : []),
                         ['Crédits nécessaires', <span key="n">≈ <CountUp value={needed} /></span>],
                         ['Vos crédits email', <CountUp key="b" value={emailBalance} />],
                       ].map(([k, v]) => (
@@ -504,7 +541,7 @@ export function CampaignWizard({
 
                     {!enough && (
                       <p className="p-3 rounded-tile bg-accent-soft text-sm text-ink">
-                        Vos crédits couvrent environ {filleulsCovered(emailBalance)} filleuls. Les autres attendront
+                        Vos crédits couvrent environ {filleulsCovered(emailBalance, perFilleul)} filleuls. Les autres attendront
                         que vous rechargiez — sans rien perdre.
                       </p>
                     )}
