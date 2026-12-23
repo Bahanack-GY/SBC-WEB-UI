@@ -2252,6 +2252,8 @@ export class SBCApiService extends ApiService {
     buttons?: Array<{ label: string; url: string; color?: string }>;
     recipientName?: string;
     referrerName?: string;
+    /** false: no "JOUR X SUR 7" badge (own messages to filleuls who have paid). */
+    showProgress?: boolean;
   }): Promise<ApiResponse> {
     // Signed-in users preview here; /relance/admin/messages/preview is admins only.
     return await this.post('/relance/campaigns/message-preview', { body: data });

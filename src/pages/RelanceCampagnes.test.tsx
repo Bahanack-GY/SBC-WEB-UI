@@ -194,6 +194,35 @@ describe('Campagnes de relance — creating one', () => {
     expect(await within(wizard).findByText('Campagne lancée')).toBeInTheDocument();
   });
 
+  // Rufus, 2026-12-23: « relancer les béninois pour la communication ». SBC's
+  // messages ask to pay, so filleuls who have paid get the parrain's own words.
+  it('relances filleuls who have paid with the parrain\'s own message only, by email', async () => {
+    const wizard = await openWizard();
+    await within(wizard).findByText('142');
+    await userEvent.click(within(wizard).getByRole('button', { name: 'Déjà payé' }));
+    await waitFor(() => expect(api.relancePreviewFilters).toHaveBeenLastCalledWith(
+      expect.objectContaining({ subscriptionStatus: 'subscribed' }),
+    ));
+    expect(await within(wizard).findByText('filleuls qui ont payé correspondent')).toBeInTheDocument();
+    await userEvent.click(within(wizard).getByRole('button', { name: 'Continuer' }));
+
+    expect(await within(wizard).findByText(/Écrivez au moins le message du J1/)).toBeInTheDocument();
+    expect(within(wizard).queryByRole('button', { name: /Les messages SBC/ })).not.toBeInTheDocument();
+    expect(within(wizard).getByRole('button', { name: 'Continuer' })).toBeDisabled();
+    await userEvent.type(within(wizard).getByRole('textbox', { name: 'Message du jour 1' }), 'Nos documents du Bénin sont en ligne');
+    await userEvent.click(within(wizard).getByRole('button', { name: 'Continuer' }));
+
+    expect(await within(wizard).findByText('Les vôtres')).toBeInTheDocument();
+    await userEvent.click(within(wizard).getByRole('button', { name: 'Lancer la campagne' }));
+    await waitFor(() => expect(api.relanceCreateCampaign).toHaveBeenCalled());
+    const payload = api.relanceCreateCampaign.mock.calls[0][0];
+    expect(payload.targetFilter.subscriptionStatus).toBe('subscribed');
+    expect(payload.channel).toBe('email');
+    expect(payload.customMessages).toEqual([
+      expect.objectContaining({ dayNumber: 1, messageTemplate: { fr: 'Nos documents du Bénin sont en ligne', en: 'Nos documents du Bénin sont en ligne' } }),
+    ]);
+  });
+
   // Sterling: older filleuls are relanced within the budget; relance des
   // nouveaux keeps running alongside, so the server keeps a month of it back.
   describe('with SMS (Cameroon)', () => {
