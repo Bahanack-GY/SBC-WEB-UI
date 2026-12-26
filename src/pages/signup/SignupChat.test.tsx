@@ -15,6 +15,7 @@ const aff = vi.hoisted(() => ({ affiliationCode: null as string | null }));
 vi.mock('../../contexts/AffiliationContext', () => ({ useAffiliation: () => aff }));
 
 import SignupChat from './SignupChat';
+import { DRAFT_KEY } from './signupChatLogic';
 
 const log = () => screen.getByRole('log');
 const user = userEvent.setup();
@@ -44,6 +45,7 @@ beforeEach(() => {
 });
 
 async function answerSignup({ sponsor = true } = {}) {
+    await acceptTerms();
     await say('Nom complet', 'Marie Claire Ngo');
     await pick(/Cameroun/);
     await say('Numéro WhatsApp', '699 12 34 56');
@@ -51,13 +53,12 @@ async function answerSignup({ sponsor = true } = {}) {
     await say('Mot de passe', 'motdepasse123');
     await say('Confirmation du mot de passe', 'motdepasse123');
     if (sponsor) await say('Code parrain', 'AWA237');
-    await acceptTerms();
 }
 
-/** Up to the agreements, for a member of `country` (Cameroon by default). */
-async function answerSignupUntilTerms({ country = /Cameroun/, phone = '699123456' }: { country?: RegExp; phone?: string } = {}) {
-    await say('Nom complet', 'Awa Diallo');
+/** After the agreements and the name: the country (Benin answers the hosting question), then the rest. */
+async function answerFromCountry({ country = /Cameroun/, phone = '699123456' }: { country?: RegExp; phone?: string } = {}) {
     await pick(country);
+    if (String(country).includes('Bénin')) await acceptTransfer();
     await say('Numéro WhatsApp', phone);
     await say('Adresse e-mail', 'awa@example.com');
     await say('Mot de passe', 'motdepasse123');
@@ -68,23 +69,21 @@ async function answerSignupUntilTerms({ country = /Cameroun/, phone = '699123456
 const privacyBox = () => screen.findByRole('checkbox', { name: /conditions d’utilisation et la politique de confidentialité/ });
 const transferBox = () => screen.queryByRole('checkbox', { name: /hébergées et traitées hors du Bénin/ });
 
-/** Outside Benin the last question has one box: the terms and privacy policy. */
+/** The first question: one box, the terms and privacy policy. */
 async function acceptTerms() {
     await user.click(await privacyBox());
     await tap('J’accepte');
 }
 
-/** In Benin it has two, both required. */
-async function acceptBoth() {
-    await user.click(await privacyBox());
-    await user.click(transferBox()!);
+/** Benin only, right after the country: the hosting outside Benin. */
+async function acceptTransfer() {
+    await user.click(await screen.findByRole('checkbox', { name: /hébergées et traitées hors du Bénin/ }));
     await tap('J’accepte');
 }
 
 describe('sign-up chat', () => {
     it('asks everything the form asked, then creates the account with the same payload', async () => {
         renderPage(<SignupChat pace={0} />, '/signup');
-        expect(await within(log()).findByText(/quel est votre nom complet/)).toBeInTheDocument();
         await answerSignup();
         expect(await within(log()).findByText('Votre parrain : Awa Events ✅')).toBeInTheDocument();
         expect(await within(log()).findByText(/récapitulatif/)).toBeInTheDocument();
@@ -134,6 +133,7 @@ describe('sign-up chat', () => {
     it('refuses an e-mail that already has an account, and offers to log in', async () => {
         api.checkUserExistence.mockImplementation(async (q: { email?: string }) => ok({ exists: !!q.email }));
         renderPage(<SignupChat pace={0} />, '/signup');
+        await acceptTerms();
         await say('Nom complet', 'Paul Biya');
         await pick(/Cameroun/);
         await say('Numéro WhatsApp', '699123456');
@@ -148,6 +148,7 @@ describe('sign-up chat', () => {
             ok(q.phoneNumber ? { exists: true, maskedEmail: 'ma***@example.com' } : { exists: false })
         );
         renderPage(<SignupChat pace={0} />, '/signup');
+        await acceptTerms();
         await say('Nom complet', 'Paul Biya');
         await pick(/Cameroun/);
         await say('Numéro WhatsApp', '699123456');
@@ -166,40 +167,71 @@ describe('sign-up chat', () => {
         await waitFor(() => expect(auth.register).toHaveBeenCalledWith(expect.objectContaining({ referrerCode: 'awa237' })));
     });
 
-    it('outside Benin, asks only for the terms and privacy policy, and sends no hosting agreement', async () => {
+    // APDP's letter of 2026-12-17: consent comes with the first sign-up, before any personal data.
+    it('asks the agreements before anything else, and nothing reaches the server first', async () => {
         renderPage(<SignupChat pace={0} />, '/signup');
-        await answerSignupUntilTerms();
-        expect(await within(log()).findByText(/puis cochez la case\./)).toBeInTheDocument();
+        expect(await within(log()).findByText(/Avant de commencer, lisez les/)).toBeInTheDocument();
         const privacy = await privacyBox();
         expect(transferBox()).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('Nom complet')).not.toBeInTheDocument();
         const accept = screen.getByRole('button', { name: 'J’accepte' });
         expect(accept).toBeDisabled();
         await user.click(privacy);
         expect(accept).toBeEnabled();
+        expect(api.checkUserExistence).not.toHaveBeenCalled();
+        expect(api.checkRecoveryRegistration).not.toHaveBeenCalled();
         await user.click(accept);
+        expect(await within(log()).findByText(/quel est votre nom complet/)).toBeInTheDocument();
+    });
+
+    it('a sign-up left half-way by an older build (agreements asked last) starts again with the agreements', async () => {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify({
+            answers: { name: 'Awa Diallo', country: 'Cameroun', dialCountry: 'Cameroun', phone: '699123456', email: 'awa@example.com', sponsor: '', terms: false, dataTransfer: false },
+            done: ['name', 'country', 'phone', 'email'],
+        }));
+        renderPage(<SignupChat pace={0} />, '/signup');
+        expect(await within(log()).findByText(/Avant de commencer, lisez les/)).toBeInTheDocument();
+        await acceptTerms();
+        expect(await screen.findByLabelText('Mot de passe')).toBeInTheDocument(); // then where it stopped
+    });
+
+    it('outside Benin, asks only for the terms and privacy policy, and sends no hosting agreement', async () => {
+        renderPage(<SignupChat pace={0} />, '/signup');
+        await acceptTerms();
+        await say('Nom complet', 'Awa Diallo');
+        await answerFromCountry();
+        expect(within(log()).queryByText(/Pour un compte au Bénin/)).not.toBeInTheDocument();
         await tap('Créer mon compte');
         await waitFor(() => expect(auth.register).toHaveBeenCalledWith(expect.objectContaining({
             country: 'CM', consents: { privacy: true, dataTransfer: false },
         })));
     });
 
-    it('in Benin, needs both agreements: the terms and privacy policy, and hosting outside Benin', async () => {
+    it('in Benin, asks the hosting outside Benin right after the country, before the number reaches the server', async () => {
         renderPage(<SignupChat pace={0} />, '/signup');
-        await answerSignupUntilTerms({ country: /Bénin/, phone: '97123456' });
-        expect(await within(log()).findByText(/puis cochez les deux cases\./)).toBeInTheDocument();
         const privacy = await privacyBox();
         // The official CGU PDF from the settings, in a new tab.
         const cgu = within(privacy.closest('label')!).getByRole('link', { name: 'conditions d’utilisation' });
         await waitFor(() => expect(cgu).toHaveAttribute('href', 'https://media.test/documents/cgu.pdf'));
         expect(cgu).toHaveAttribute('target', '_blank');
         expect(within(privacy.closest('label')!).getByRole('link', { name: 'politique de confidentialité' })).toHaveAttribute('href', '/confidentialite');
+        await acceptTerms();
+        await say('Nom complet', 'Awa Diallo');
+        await pick(/Bénin/);
+        expect(await within(log()).findByText(/Pour un compte au Bénin, la loi demande votre accord/)).toBeInTheDocument();
+        expect(screen.queryByLabelText('Numéro WhatsApp')).not.toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', { name: /politique de confidentialité/ })).not.toBeInTheDocument();
         const accept = screen.getByRole('button', { name: 'J’accepte' });
         expect(accept).toBeDisabled();
-        await user.click(privacy);
-        expect(accept).toBeDisabled(); // one box is not enough
         await user.click(screen.getByRole('checkbox', { name: /hébergées et traitées hors du Bénin \(serveurs en Allemagne\)/ }));
         expect(accept).toBeEnabled();
+        expect(api.checkUserExistence).not.toHaveBeenCalled();
         await user.click(accept);
+        await say('Numéro WhatsApp', '97123456');
+        await say('Adresse e-mail', 'awa@example.com');
+        await say('Mot de passe', 'motdepasse123');
+        await say('Confirmation du mot de passe', 'motdepasse123');
+        await say('Code parrain', 'AWA237');
         await tap('Créer mon compte');
         await waitFor(() => expect(auth.register).toHaveBeenCalledWith(expect.objectContaining({
             phoneNumber: '+22997123456', country: 'BJ', consents: { privacy: true, dataTransfer: true },
@@ -208,8 +240,9 @@ describe('sign-up chat', () => {
 
     it('sends no hosting agreement when a member accepted it as Benin, then changed country', async () => {
         renderPage(<SignupChat pace={0} />, '/signup');
-        await answerSignupUntilTerms({ country: /Bénin/, phone: '97123456' });
-        await acceptBoth();
+        await acceptTerms();
+        await say('Nom complet', 'Awa Diallo');
+        await answerFromCountry({ country: /Bénin/, phone: '97123456' });
         await tap(/^Pays/);
         await pick(/Cameroun/);
         await tap('Créer mon compte');
@@ -218,19 +251,17 @@ describe('sign-up chat', () => {
         })));
     });
 
-    it('asks for the hosting agreement when a member who accepted outside Benin switches to Benin', async () => {
+    it('asks for the hosting agreement as soon as a member switches to Benin from the summary', async () => {
         renderPage(<SignupChat pace={0} />, '/signup');
-        await answerSignupUntilTerms();
         await acceptTerms();
+        await say('Nom complet', 'Awa Diallo');
+        await answerFromCountry();
         await tap(/^Pays/);
         await pick(/Bénin/);
+        expect(await within(log()).findByText(/Pour un compte au Bénin, la loi demande votre accord/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Créer mon compte' })).not.toBeInTheDocument();
+        await acceptTransfer();
         await tap('Créer mon compte');
-        // The account is not created yet: the hosting agreement is asked first.
-        expect(await within(log()).findByText(/puis cochez les deux cases\./)).toBeInTheDocument();
-        expect(auth.register).not.toHaveBeenCalled();
-        await acceptBoth();
-        // The first « Créer mon compte » is now a bubble of the conversation; the button is the last one.
-        await user.click((await screen.findAllByRole('button', { name: 'Créer mon compte' })).at(-1)!);
         await waitFor(() => expect(auth.register).toHaveBeenCalledWith(expect.objectContaining({
             country: 'BJ', consents: { privacy: true, dataTransfer: true },
         })));
@@ -239,7 +270,6 @@ describe('sign-up chat', () => {
     it('links the /conditions page when no CGU PDF is configured', async () => {
         api.getAppSettings.mockResolvedValue(ok({}));
         renderPage(<SignupChat pace={0} />, '/signup');
-        await answerSignupUntilTerms();
         const privacy = await screen.findByRole('checkbox', { name: /conditions d’utilisation et la politique de confidentialité/ });
         const cgu = within(privacy.closest('label')!).getByRole('link', { name: 'conditions d’utilisation' });
         await waitFor(() => expect(api.getAppSettings).toHaveBeenCalled());
@@ -249,6 +279,7 @@ describe('sign-up chat', () => {
 
     it('asks the password again when the confirmation differs', async () => {
         renderPage(<SignupChat pace={0} />, '/signup');
+        await acceptTerms();
         await say('Nom complet', 'Jean Paul');
         await pick(/Cameroun/);
         await say('Numéro WhatsApp', '699123456');
@@ -262,6 +293,7 @@ describe('sign-up chat', () => {
     it('still requires the parrain code without ?annonceur=1: no way to skip it', async () => {
         renderPage(<SignupChat pace={0} />, '/signup');
         expect(await screen.findByText('Créer un compte')).toBeInTheDocument();
+        await acceptTerms();
         await say('Nom complet', 'Marie Claire Ngo');
         await pick(/Cameroun/);
         await say('Numéro WhatsApp', '699123456');
@@ -288,6 +320,7 @@ describe('sign-up chat', () => {
 describe('advertiser sign-up (/signup?annonceur=1)', () => {
     /** Up to the parrain question, which an advertiser may skip. */
     async function answerUntilSponsor() {
+        await acceptTerms();
         await say('Nom complet', 'Awa Pub');
         await pick(/Cameroun/);
         await say('Numéro WhatsApp', '699123456');
@@ -303,7 +336,6 @@ describe('advertiser sign-up (/signup?annonceur=1)', () => {
         await answerUntilSponsor();
         expect(await within(log()).findByText(/Un membre SBC vous a recommandé/)).toBeInTheDocument();
         await tap('Je n’ai pas de code');
-        await acceptTerms();
         expect(await within(log()).findByText('Aucun')).toBeInTheDocument(); // the parrain row of the summary
         await tap('Créer mon compte');
         await waitFor(() => expect(auth.register).toHaveBeenCalledWith({
@@ -327,7 +359,6 @@ describe('advertiser sign-up (/signup?annonceur=1)', () => {
         renderPage(<SignupChat pace={0} />, '/signup?annonceur=1&affiliationCode=awa237');
         expect(await within(log()).findByText('Vous avez été parrainé(e) par Awa Events 🎉')).toBeInTheDocument();
         await answerUntilSponsor();
-        await acceptTerms();
         await tap('Créer mon compte');
         await waitFor(() => expect(auth.register).toHaveBeenCalledWith(expect.objectContaining({
             referrerCode: 'awa237', signupIntent: 'annonceur',
@@ -344,7 +375,6 @@ describe('advertiser sign-up (/signup?annonceur=1)', () => {
         expect(within(log()).queryByText(/Votre parrain :/)).not.toBeInTheDocument();
         await say('Code parrain', 'AWA237');
         expect(await within(log()).findByText('Votre parrain : Awa Events ✅')).toBeInTheDocument();
-        await acceptTerms();
         await tap('Créer mon compte');
         await waitFor(() => expect(auth.register).toHaveBeenCalledWith(expect.objectContaining({
             referrerCode: 'AWA237', signupIntent: 'annonceur',
@@ -356,7 +386,6 @@ describe('advertiser sign-up (/signup?annonceur=1)', () => {
         await answerUntilSponsor();
         await say('Code parrain', 'FAUX99');
         await tap('Je n’ai pas de code');
-        await acceptTerms();
         await tap('Créer mon compte');
         await waitFor(() => expect(auth.register).toHaveBeenCalledWith(expect.objectContaining({
             referrerCode: undefined, signupIntent: 'annonceur',

@@ -28,9 +28,12 @@ import {
  * the member types or taps an answer. It asks exactly what the old form and
  * the profile-completion page asked, with the same checks and the same API
  * calls (the old form stays at /signup/formulaire):
- *  - sign-up: name, country, WhatsApp number (dial code), e-mail, password ×2,
- *    sponsor code (unless the invitation link gave it), terms; existing
- *    e-mail/number refused early, recoverable old accounts announced;
+ *  - sign-up: the agreements first (APDP's letter of 2026-12-17: consent comes
+ *    with the first sign-up, before any personal data), then name, country,
+ *    hosting outside Benin (Benin only, before the number reaches the server),
+ *    WhatsApp number (dial code), e-mail, password ×2, sponsor code (unless the
+ *    invitation link gave it); existing e-mail/number refused early,
+ *    recoverable old accounts announced;
  *  - the verification code, with resend (e-mail or WhatsApp) and the server's
  *    cooldown;
  *  - the optional profile: sex, birth date, region, profession, language,
@@ -45,10 +48,10 @@ import {
  */
 
 type Step =
-    | 'name' | 'country' | 'phone' | 'email' | 'password' | 'confirm' | 'sponsor' | 'terms' | 'review'
+    | 'terms' | 'name' | 'country' | 'transfer' | 'phone' | 'email' | 'password' | 'confirm' | 'sponsor' | 'review'
     | 'otp' | 'profileIntro' | 'sex' | 'birthDate' | 'region' | 'profession' | 'language' | 'interests' | 'done';
 
-const SIGNUP: Step[] = ['name', 'country', 'phone', 'email', 'password', 'confirm', 'sponsor', 'terms'];
+const SIGNUP: Step[] = ['terms', 'name', 'country', 'transfer', 'phone', 'email', 'password', 'confirm', 'sponsor'];
 const PROFILE: Step[] = ['sex', 'birthDate', 'region', 'profession', 'language', 'interests'];
 const EDITABLE: Step[] = ['name', 'country', 'phone', 'email', 'password', 'sponsor'];
 const LABEL: Partial<Record<Step, string>> = {
@@ -135,7 +138,8 @@ export default function SignupChat({ pace = 450 }: { pace?: number }) {
         saveDraft(answersRef.current, [...doneRef.current]);
     };
 
-    const skipped = (s: Step) => (s === 'sponsor' && !!sponsorRef.current?.locked);
+    const skipped = (s: Step) => (s === 'sponsor' && !!sponsorRef.current?.locked)
+        || (s === 'transfer' && !isBenin(answersRef.current.country));
     const nextSignupStep = (): Step => SIGNUP.find((s) => !doneRef.current.has(s) && !skipped(s)) ?? 'review';
 
     // ---------- prompts ----------
@@ -145,6 +149,11 @@ export default function SignupChat({ pace = 450 }: { pace?: number }) {
         const a = answersRef.current;
         const fn = firstName(a.name);
         switch (s) {
+            case 'terms':
+                await bot(<>Avant de commencer, lisez les <TermsLink newTab className="text-primary underline font-medium">conditions d’utilisation</TermsLink> et
+                    la <TextLink to="/confidentialite">politique de confidentialité</TextLink> : elles disent quelles données SBC collecte et pourquoi. Cochez la case pour continuer.</>);
+                setQuick([{ label: 'J’ai déjà un compte', run: () => navigate('/connexion') }]);
+                break;
             case 'name':
                 await bot('Pour commencer, quel est votre nom complet ?');
                 setQuick([{ label: 'J’ai déjà un compte', run: () => navigate('/connexion') }]);
@@ -162,9 +171,8 @@ export default function SignupChat({ pace = 450 }: { pace?: number }) {
                     await bot('Quel est le code de votre parrain ? Il figure dans le lien ou le message d’invitation reçu.');
                 }
                 break;
-            case 'terms':
-                await bot(<>Dernière question : vos accords. Lisez les <TermsLink newTab className="text-primary underline font-medium">conditions d’utilisation</TermsLink> et
-                    la <TextLink to="/confidentialite">politique de confidentialité</TextLink>, puis {isBenin(a.country) ? 'cochez les deux cases' : 'cochez la case'}.</>);
+            case 'transfer':
+                await bot('Les données de SBC sont hébergées en Allemagne. Pour un compte au Bénin, la loi demande votre accord pour cela : cochez la case pour continuer.');
                 break;
             case 'review': await showReview(); return;
             case 'sex': await bot('Vous êtes…'); break;
@@ -294,7 +302,10 @@ export default function SignupChat({ pace = 450 }: { pace?: number }) {
                 me(`${c?.flag ?? ''} ${v}`, s);
                 // The dial code follows the country unless a number was already given with another one.
                 setA({ country: v, dialCountry: answersRef.current.phone ? answersRef.current.dialCountry : v });
-                markDone(s); await advance(); return;
+                markDone(s);
+                // Benin: the hosting agreement comes now, also when the country is changed from the summary.
+                if (isBenin(v) && !answersRef.current.dataTransfer) { doneRef.current.delete('transfer'); await ask('transfer'); return; }
+                await advance(); return;
             }
             case 'phone': {
                 const parsed = parsePhone(v, answersRef.current.dialCountry || answersRef.current.country);
@@ -354,12 +365,14 @@ export default function SignupChat({ pace = 450 }: { pace?: number }) {
                 markDone(s); await advance(); return;
             }
             case 'terms': {
-                const benin = isBenin(answersRef.current.country);
-                me(benin
-                    ? 'J’accepte les conditions, la politique de confidentialité et l’hébergement de mes données hors du Bénin'
-                    : 'J’accepte les conditions et la politique de confidentialité', s);
-                setA({ terms: true, dataTransfer: benin });
-                markDone(s); await ask('review'); return;
+                me('J’accepte les conditions et la politique de confidentialité', s);
+                setA({ terms: true });
+                markDone(s); await advance(); return;
+            }
+            case 'transfer': {
+                me('J’accepte l’hébergement de mes données hors du Bénin', s);
+                setA({ dataTransfer: true });
+                markDone(s); await advance(); return;
             }
             case 'otp': {
                 me(v.toUpperCase(), s);
@@ -488,11 +501,12 @@ export default function SignupChat({ pace = 450 }: { pace?: number }) {
         setQuick([]);
         me('Créer mon compte');
         const a = answersRef.current;
-        // The agreements are required (APDP; the hosting one for Benin only). A draft from an older build may lack it.
-        if (!a.terms || (isBenin(a.country) && !a.dataTransfer)) {
-            doneRef.current.delete('terms');
+        // The agreements are required (APDP; the hosting one for Benin only). A draft from an older build may lack them.
+        const missing: Step | null = !a.terms ? 'terms' : isBenin(a.country) && !a.dataTransfer ? 'transfer' : null;
+        if (missing) {
+            doneRef.current.delete(missing);
             setBusy(false);
-            await ask('terms');
+            await ask(missing);
             return;
         }
         try {
@@ -631,8 +645,13 @@ export default function SignupChat({ pace = 450 }: { pace?: number }) {
 
             const a = answersRef.current;
             const known: Step[] = [];
-            // A draft from before the transfer agreement existed asks the agreements again.
-            if (draft) for (const s of draft.done) if (SIGNUP.includes(s as Step) && !(s === 'terms' && isBenin(a.country) && !a.dataTransfer)) known.push(s as Step);
+            // An agreement counts only if the draft holds it (older builds asked them last, or not the hosting one).
+            if (draft) for (const s of draft.done) {
+                if (!SIGNUP.includes(s as Step) || (s === 'terms' && !a.terms)) continue;
+                known.push(s as Step);
+            }
+            if (a.terms && !known.includes('terms')) known.push('terms');
+            if (a.dataTransfer) known.push('transfer');
             if (a.name && !known.includes('name')) known.push('name');
             if (a.country) known.push('country');
             if (a.phone) known.push('phone');
@@ -683,7 +702,10 @@ export default function SignupChat({ pace = 450 }: { pace?: number }) {
             composer = <TextComposer key="sponsor" label="Code parrain" placeholder="Code du parrain" autoCapitalize="none" onSubmit={(v) => answer('sponsor', v)} disabled={disabled} />;
             break;
         case 'terms':
-            composer = <ConsentComposer key="terms" askTransfer={isBenin(answers.country)} onSubmit={() => answer('terms', 'yes')} disabled={disabled} />;
+            composer = <ConsentComposer key="terms" askTransfer={false} onSubmit={() => answer('terms', 'yes')} disabled={disabled} />;
+            break;
+        case 'transfer':
+            composer = <ConsentComposer key="transfer" askPrivacy={false} onSubmit={() => answer('transfer', 'yes')} disabled={disabled} />;
             break;
         case 'review':
             composer = (

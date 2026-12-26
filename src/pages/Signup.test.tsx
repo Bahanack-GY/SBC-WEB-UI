@@ -30,15 +30,19 @@ beforeEach(() => {
     auth.register.mockResolvedValue({ userId: 'u1' });
 });
 
-/** Step 1 of 2, then the number and the country of step 2. */
-async function fillUntilAgreements(country: string) {
+const privacyBox = () => screen.getByRole('checkbox', { name: /conditions d'utilisation et la politique de confidentialité/ });
+
+/** Step 1 of 2 (the agreements first), then the country and the number of step 2; in Benin, the hosting box between them. */
+async function fillForm(country: string, { transfer = true }: { transfer?: boolean } = {}) {
+    await user.click(privacyBox());
     await user.type(screen.getByPlaceholderText('Ex: Jean Paul'), 'Marie Ngo');
     await user.type(screen.getByPlaceholderText('Ex: Jeanpierre@gmail.com'), 'marie@example.com');
     await user.type(screen.getByPlaceholderText('Mot de passe'), 'motdepasse123');
     await user.type(screen.getByPlaceholderText('Confirmer mot de passe'), 'motdepasse123');
     await user.click(screen.getByRole('button', { name: 'Suivant' }));
-    await user.type(await screen.findByPlaceholderText('Ex: 675090755'), '699123456');
-    await user.selectOptions(screen.getByDisplayValue('Sélectionner le pays'), country);
+    await user.selectOptions(await screen.findByDisplayValue('Sélectionner le pays'), country);
+    if (country === 'Bénin' && transfer) await user.click(transferBox()!);
+    await user.type(screen.getByPlaceholderText('Ex: 675090755'), '699123456');
 }
 
 const transferBox = () => screen.queryByRole('checkbox', { name: /hors du Bénin \(serveurs en Allemagne\)/ });
@@ -46,18 +50,31 @@ const transferBox = () => screen.queryByRole('checkbox', { name: /hors du Bénin
 describe('sign-up form (/signup/formulaire)', () => {
     it('never keeps the passwords in storage', async () => {
         renderPage(<Signup />, '/signup/formulaire');
-        await fillUntilAgreements('Cameroun');
+        await fillForm('Cameroun');
         // The draft for the next visit is written, without the passwords.
         expect(localStorage.getItem('signupFormData')).toContain('marie@example.com');
         expect(localStorage.getItem('signupFormData')).not.toContain('motdepasse123');
     });
 
+    // APDP's letter of 2026-12-17: consent comes with the first sign-up, before any personal data.
+    it('asks the agreements first: the fields stay locked and nothing reaches the server until they are accepted', async () => {
+        renderPage(<Signup />, '/signup/formulaire');
+        const name = screen.getByPlaceholderText('Ex: Jean Paul');
+        expect(name).toBeDisabled();
+        expect(screen.getByPlaceholderText('Ex: Jeanpierre@gmail.com')).toBeDisabled();
+        await user.click(screen.getByRole('button', { name: 'Suivant' }));
+        expect(await screen.findByText('Acceptez les conditions pour commencer.')).toBeInTheDocument();
+        expect(api.checkUserExistence).not.toHaveBeenCalled();
+        expect(api.checkRecoveryRegistration).not.toHaveBeenCalled();
+        await user.click(privacyBox());
+        expect(name).toBeEnabled();
+    });
+
     it('outside Benin, asks only for the terms and privacy policy, and sends no hosting agreement', async () => {
         renderPage(<Signup />, '/signup/formulaire');
-        await fillUntilAgreements('Cameroun');
+        await fillForm('Cameroun');
         const register = screen.getByRole('button', { name: "S'inscrire" });
         expect(transferBox()).not.toBeInTheDocument();
-        await user.click(screen.getByRole('checkbox', { name: /conditions d'utilisation et la politique de confidentialité/ }));
         await waitFor(() => expect(register).toBeEnabled());
         await user.click(register);
         await waitFor(() => expect(auth.register).toHaveBeenCalledWith(expect.objectContaining({
@@ -67,11 +84,10 @@ describe('sign-up form (/signup/formulaire)', () => {
 
     it('in Benin, needs both agreements and sends them with the account', async () => {
         renderPage(<Signup />, '/signup/formulaire');
-        await fillUntilAgreements('Bénin');
-        const register = screen.getByRole('button', { name: "S'inscrire" });
         await waitFor(() => expect(screen.getByRole('link', { name: "conditions d'utilisation" })).toHaveAttribute('href', 'https://media.test/documents/cgu.pdf'));
         expect(screen.getByRole('link', { name: 'politique de confidentialité' })).toHaveAttribute('href', '/confidentialite');
-        await user.click(screen.getByRole('checkbox', { name: /conditions d'utilisation et la politique de confidentialité/ }));
+        await fillForm('Bénin', { transfer: false });
+        const register = screen.getByRole('button', { name: "S'inscrire" });
         expect(register).toBeDisabled();
         await user.click(transferBox()!);
         await waitFor(() => expect(register).toBeEnabled());
@@ -98,9 +114,8 @@ describe('sign-up form for an advertiser (/signup/formulaire?annonceur=1)', () =
         aff.affiliationCode = null;
         renderPage(<Signup />, '/signup/formulaire?annonceur=1');
         expect(screen.getByRole('heading', { name: 'Créer un compte annonceur' })).toBeInTheDocument();
-        await fillUntilAgreements('Cameroun');
+        await fillForm('Cameroun');
         expect(screen.getByText(/Code parrain \(facultatif\)/)).toBeInTheDocument();
-        await user.click(screen.getByRole('checkbox', { name: /conditions d'utilisation et la politique de confidentialité/ }));
         const register = screen.getByRole('button', { name: "S'inscrire" });
         await waitFor(() => expect(register).toBeEnabled());
         await user.click(register);
@@ -113,8 +128,7 @@ describe('sign-up form for an advertiser (/signup/formulaire?annonceur=1)', () =
     it('still refuses an empty parrain on the normal form', async () => {
         aff.affiliationCode = null;
         renderPage(<Signup />, '/signup/formulaire');
-        await fillUntilAgreements('Cameroun');
-        await user.click(screen.getByRole('checkbox', { name: /conditions d'utilisation et la politique de confidentialité/ }));
+        await fillForm('Cameroun');
         const register = screen.getByRole('button', { name: "S'inscrire" });
         await waitFor(() => expect(register).toBeEnabled());
         await user.click(register);
@@ -132,8 +146,7 @@ describe('sign-up form for an advertiser (/signup/formulaire?annonceur=1)', () =
             </Routes>,
             '/signup/formulaire',
         );
-        await fillUntilAgreements('Cameroun');
-        await user.click(screen.getByRole('checkbox', { name: /conditions d'utilisation et la politique de confidentialité/ }));
+        await fillForm('Cameroun');
         const register = screen.getByRole('button', { name: "S'inscrire" });
         await waitFor(() => expect(register).toBeEnabled());
         await user.click(register);
@@ -150,8 +163,7 @@ describe('sign-up form for an advertiser (/signup/formulaire?annonceur=1)', () =
             </Routes>,
             '/signup/formulaire',
         );
-        await fillUntilAgreements('Cameroun');
-        await user.click(screen.getByRole('checkbox', { name: /conditions d'utilisation et la politique de confidentialité/ }));
+        await fillForm('Cameroun');
         const register = screen.getByRole('button', { name: "S'inscrire" });
         await waitFor(() => expect(register).toBeEnabled());
         await user.click(register);
