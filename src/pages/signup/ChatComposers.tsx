@@ -94,12 +94,15 @@ export function ListComposer({ label, options, placeholder = 'Rechercher…', on
 }
 
 /**
- * The agreements the sign-up needs (APDP): the terms and privacy policy, and,
- * for Benin members only (`askTransfer`), the hosting of data outside Benin.
+ * The agreements the sign-up needs (APDP): the terms and privacy policy
+ * (`askPrivacy`, the first question), and, for Benin members only
+ * (`askTransfer`, right after the country), the hosting of data outside Benin.
  * Every box shown must be ticked. The texts open in a new tab so the
  * conversation stays where it is.
  */
-export function ConsentComposer({ onSubmit, disabled, askTransfer = true }: { onSubmit: () => void; disabled?: boolean; askTransfer?: boolean }) {
+export function ConsentComposer({ onSubmit, disabled, askPrivacy = true, askTransfer = true }: {
+    onSubmit: () => void; disabled?: boolean; askPrivacy?: boolean; askTransfer?: boolean;
+}) {
     const [privacy, setPrivacy] = useState(false);
     const [transfer, setTransfer] = useState(false);
     const box = 'flex items-start gap-3 rounded-tile border border-border bg-bg px-3 py-2.5 text-sm text-ink cursor-pointer';
@@ -107,20 +110,22 @@ export function ConsentComposer({ onSubmit, disabled, askTransfer = true }: { on
     const link = 'text-primary underline font-medium';
     return (
         <div className="space-y-2">
-            <label className={box}>
-                <input type="checkbox" className={tick} checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} disabled={disabled} />
-                <span>
-                    J’accepte les <TermsLink newTab className={link}>conditions d’utilisation</TermsLink> et
-                    la <a href="/confidentialite" target="_blank" rel="noopener noreferrer" className={link}>politique de confidentialité</a>
-                </span>
-            </label>
+            {askPrivacy && (
+                <label className={box}>
+                    <input type="checkbox" className={tick} checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} disabled={disabled} />
+                    <span>
+                        J’accepte les <TermsLink newTab className={link}>conditions d’utilisation</TermsLink> et
+                        la <a href="/confidentialite" target="_blank" rel="noopener noreferrer" className={link}>politique de confidentialité</a>
+                    </span>
+                </label>
+            )}
             {askTransfer && (
                 <label className={box}>
                     <input type="checkbox" className={tick} checked={transfer} onChange={(e) => setTransfer(e.target.checked)} disabled={disabled} />
                     <span>J’accepte que mes données soient hébergées et traitées hors du Bénin (serveurs en Allemagne)</span>
                 </label>
             )}
-            <button type="button" disabled={disabled || !privacy || (askTransfer && !transfer)} onClick={onSubmit}
+            <button type="button" disabled={disabled || (askPrivacy && !privacy) || (askTransfer && !transfer)} onClick={onSubmit}
                 className="w-full h-12 rounded-pill bg-primary text-white font-semibold disabled:opacity-40">
                 J’accepte
             </button>
