@@ -79,6 +79,10 @@ function Signup() {
   const [data, setData] = useState<SignupData>(initialData);
   // The hosting consent is asked of Benin members only (Rufus, 2026-11-08).
   const beninSelected = isBenin(allCountries.find(c => c.value === data.pays)?.code ?? data.pays);
+  // Nothing typed reaches the server before the agreements (APDP's letter of 2026-12-17);
+  // a Benin number waits for the hosting agreement too.
+  const consentGiven = data.cgu;
+  const phoneMayLeave = data.cgu && (!beninSelected || data.dataTransfer);
   const [errors, setErrors] = useState<SignupErrors>({});
   const [selectedCode, setSelectedCode] = useState(DEFAULT_DIAL_CODE);
   const [loading, setLoading] = useState(false);
@@ -349,13 +353,15 @@ function Signup() {
   );
 
   useEffect(() => {
-    if (data.email || data.whatsapp) {
-      checkPendingRecoveries(data.email, data.whatsapp);
+    if (!consentGiven) return;
+    const phone = phoneMayLeave ? data.whatsapp : '';
+    if (data.email || phone) {
+      checkPendingRecoveries(data.email, phone);
     } else {
       setPendingRecovery(null);
       setShowRecoveryPreview(false);
     }
-  }, [data.email, data.whatsapp, checkPendingRecoveries]);
+  }, [data.email, data.whatsapp, consentGiven, phoneMayLeave, checkPendingRecoveries]);
 
   // Check recovery completion after registration
   const checkRecoveryCompletion = async (email: string, phoneNumber?: string) => {
@@ -408,7 +414,7 @@ function Signup() {
 
   // Inline debounced email existence check
   useEffect(() => {
-    if (!data.email || !/\S+@\S+\.\S+$/.test(data.email)) return;
+    if (!consentGiven || !data.email || !/\S+@\S+\.\S+$/.test(data.email)) return;
     const handler = setTimeout(async () => {
       try {
         const response = await sbcApiService.checkUserExistence({ email: data.email });
@@ -421,11 +427,11 @@ function Signup() {
       }
     }, 1000);
     return () => clearTimeout(handler);
-  }, [data.email]);
+  }, [data.email, consentGiven]);
 
   // Inline debounced WhatsApp existence check
   useEffect(() => {
-    if (!data.whatsapp) return;
+    if (!phoneMayLeave || !data.whatsapp) return;
     const handler = setTimeout(async () => {
       try {
         const phoneNumber = `${selectedCode.code}${data.whatsapp}`;
@@ -439,7 +445,7 @@ function Signup() {
       }
     }, 1000);
     return () => clearTimeout(handler);
-  }, [data.whatsapp, selectedCode.code]);
+  }, [data.whatsapp, selectedCode.code, phoneMayLeave]);
 
   // Helper function to render recovery status message
   const renderRecoveryStatusMessage = (type: 'email' | 'phone') => {
@@ -493,6 +499,7 @@ function Signup() {
     setErrors(prev => ({ ...prev, general: undefined, emailExists: undefined, whatsappExists: undefined, parrain: undefined }));
 
     if (step === 0) {
+      if (!data.cgu) { newErrors.cgu = 'Acceptez les conditions pour commencer.'; valid = false; }
       if (!data.nom) { newErrors.nom = 'Nom complet requis'; valid = false; }
       if (!/\S+@\S+\.\S+$/.test(data.email)) { newErrors.email = 'Email invalide'; valid = false; }
       if (!data.password || data.password.length < 8) { newErrors.password = 'Mot de passe doit avoir au moins 8 caractères.'; valid = false; }
@@ -526,7 +533,8 @@ function Signup() {
     if (step === 1) {
       if (!data.whatsapp) { newErrors.whatsapp = 'Numéro WhatsApp requis'; valid = false; }
       if (!data.pays) { newErrors.pays = 'Pays requis'; valid = false; }
-      if (!data.cgu || (beninSelected && !data.dataTransfer)) { newErrors.cgu = beninSelected ? 'Cochez les deux cases pour créer votre compte.' : 'Acceptez les conditions pour créer votre compte.'; valid = false; }
+      if (!data.cgu) { newErrors.cgu = 'Acceptez les conditions pour créer votre compte.'; valid = false; }
+      if (beninSelected && !data.dataTransfer) { newErrors.cgu = 'Acceptez l’hébergement de vos données hors du Bénin pour créer votre compte.'; valid = false; }
       if (!data.parrain) {
         if (!annonceur) { newErrors.parrain = 'Code parrain requis.'; valid = false; }
       } else if (!isAffiliationCodeDisabled && !affiliateName) {
@@ -693,6 +701,18 @@ function Signup() {
         <form className="flex flex-col gap-4">
           {step === 0 && (
             <>
+              <div className="rounded-xl border border-border bg-gray-50 p-3">
+                <p className="text-sm text-gray-600 mb-2">Avant de commencer, lisez les conditions et la politique de confidentialité : elles disent quelles données SBC collecte et pourquoi.</p>
+                <label className="flex items-start gap-2 text-sm text-gray-700">
+                  <input type="checkbox" name="cgu" checked={data.cgu} onChange={handleChange} className="mt-1 shrink-0 accent-[#115CF6]" />
+                  <span>
+                    J'accepte les <TermsLink newTab className="text-primary underline">conditions d'utilisation</TermsLink> et
+                    la <a href="/confidentialite" target="_blank" rel="noopener noreferrer" className="text-primary underline">politique de confidentialité</a>
+                  </span>
+                </label>
+                {errors.cgu && <div className="text-red-500 text-xs mt-1">{errors.cgu}</div>}
+              </div>
+              <fieldset disabled={!data.cgu} className="flex flex-col gap-4 disabled:opacity-50">
               <div>
                 <label className="block text-gray-700 mb-1">👤 Nom complet</label>
                 <input name="nom" value={data.nom} onChange={handleChange} placeholder="Ex: Jean Paul" className={`w-full border ${errors.nom ? 'border-danger' : 'border-border'} rounded-xl px-4 py-2 focus:outline-none`} />
@@ -748,11 +768,27 @@ function Signup() {
                 </div>
                 {errors.confirmPassword && <div className="text-red-500 text-xs">{errors.confirmPassword}</div>}
               </div>
+              </fieldset>
               {errors.general && <div className="text-red-500 text-xs text-center mt-2">{errors.general}</div>}
             </>
           )}
           {step === 1 && (
             <>
+              <div>
+                <label className="block text-gray-700 mb-1">🌍 Pays</label>
+                <select name="pays" value={data.pays} onChange={handleChange} className={`w-full border ${errors.pays ? 'border-danger' : 'border-border'} rounded-xl px-4 py-2 focus:outline-none`}>
+                  <option value="">Sélectionner le pays</option>
+                  {allCountries.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                </select>
+                {errors.pays && <div className="text-red-500 text-xs">{errors.pays}</div>}
+              </div>
+              {beninSelected && (
+                <label className="flex items-start gap-2 text-sm text-gray-700">
+                  <input type="checkbox" name="dataTransfer" checked={data.dataTransfer} onChange={handleChange} className="mt-1 shrink-0 accent-[#115CF6]" />
+                  <span>J'accepte que mes données soient hébergées et traitées hors du Bénin (serveurs en Allemagne)</span>
+                </label>
+              )}
+              {errors.cgu && <div className="text-red-500 text-xs">{errors.cgu}</div>}
               <div>
                 <label className="block text-gray-700 mb-1">📱 Numéro WhatsApp</label>
                 <div className="flex gap-2">
@@ -781,14 +817,6 @@ function Signup() {
                 {renderConflictStatusMessage('phone')}
               </div>
               <div>
-                <label className="block text-gray-700 mb-1">🌍 Pays</label>
-                <select name="pays" value={data.pays} onChange={handleChange} className={`w-full border ${errors.pays ? 'border-danger' : 'border-border'} rounded-xl px-4 py-2 focus:outline-none`}>
-                  <option value="">Sélectionner le pays</option>
-                  {allCountries.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-                </select>
-                {errors.pays && <div className="text-red-500 text-xs">{errors.pays}</div>}
-              </div>
-              <div>
                 <label className="block text-gray-700 mb-1">🔗 Code parrain{annonceur && ' (facultatif)'}</label>
                 <input
                   name="parrain"
@@ -802,20 +830,6 @@ function Signup() {
                 {affiliateName && !affiliateLoading && <div className="text-green-600 text-sm mt-1">Parrain: {affiliateName}</div>}
                 {errors.parrain && <div className="text-red-500 text-xs">{errors.parrain}</div>}
               </div>
-              <label className="flex items-start gap-2 mt-2 text-sm text-gray-700">
-                <input type="checkbox" name="cgu" checked={data.cgu} onChange={handleChange} className="mt-1 shrink-0 accent-[#115CF6]" />
-                <span>
-                  J'accepte les <TermsLink newTab className="text-primary underline">conditions d'utilisation</TermsLink> et
-                  la <a href="/confidentialite" target="_blank" rel="noopener noreferrer" className="text-primary underline">politique de confidentialité</a>
-                </span>
-              </label>
-              {beninSelected && (
-                <label className="flex items-start gap-2 text-sm text-gray-700">
-                  <input type="checkbox" name="dataTransfer" checked={data.dataTransfer} onChange={handleChange} className="mt-1 shrink-0 accent-[#115CF6]" />
-                  <span>J'accepte que mes données soient hébergées et traitées hors du Bénin (serveurs en Allemagne)</span>
-                </label>
-              )}
-              {errors.cgu && <div className="text-red-500 text-xs">{errors.cgu}</div>}
               {errors.general && <div className="text-red-500 text-xs text-center mt-2">{errors.general}</div>}
             </>
           )}
